@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-import shutil
 import sys
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -13,50 +11,13 @@ _SRC_DIR = _REPO_ROOT / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
+from med_autogrant._opl_helpers.app_contribution import (  # noqa: E402
+    AppContributionError,
+    ensure_opl_client_path,
+    resolve_workspace_root,
+)
 
-def _bootstrap_opl_client() -> None:
-    try:
-        import opl_client.helpers  # noqa: F401
-        return
-    except ImportError:
-        pass
-
-    candidates: list[Path] = []
-    py_client_dir = os.environ.get("OPL_PYTHON_CLIENT_DIR", "").strip()
-    if py_client_dir:
-        base = Path(py_client_dir).expanduser()
-        candidates.extend([base / "src", base])
-
-    fw_root = os.environ.get("OPL_FRAMEWORK_ROOT", "").strip() or os.environ.get("OPL_OWNER_REPO_ROOT", "").strip()
-    if fw_root:
-        candidates.append(Path(fw_root).expanduser() / "sdks" / "python-client" / "src")
-
-    opl_bin = os.environ.get("OPL_BIN", "").strip() or shutil.which("opl") or ""
-    if opl_bin:
-        try:
-            resolved_bin = Path(opl_bin).expanduser().resolve()
-            for parent in resolved_bin.parents:
-                sdk_src = parent / "sdks" / "python-client" / "src"
-                if (sdk_src / "opl_client" / "__init__.py").is_file():
-                    candidates.append(sdk_src)
-                    break
-        except OSError:
-            pass
-
-    candidates.extend([
-        _REPO_ROOT.parent / "one-person-lab" / "sdks" / "python-client" / "src",
-        _REPO_ROOT.parent / ".worktrees" / "opl-v2" / "sdks" / "python-client" / "src",
-    ])
-
-    for candidate in candidates:
-        if (candidate / "opl_client" / "__init__.py").is_file():
-            resolved = str(candidate.resolve())
-            if resolved not in sys.path:
-                sys.path.insert(0, resolved)
-            return
-
-
-_bootstrap_opl_client()
+ensure_opl_client_path(_REPO_ROOT)
 
 try:
     from opl_client.helpers import read_stdin_json, write_json_stdout  # noqa: E402
@@ -74,10 +35,6 @@ except ImportError:
         sys.stdout.write(json.dumps(payload, separators=(",", ":")) + "\n")
         sys.stdout.flush()
 
-from med_autogrant._opl_helpers.app_contribution import (  # noqa: E402
-    AppContributionError,
-    resolve_workspace_root,
-)
 from med_autogrant.app_contribution import (  # noqa: E402
     NOTE_ACTION,
     _selected_source,
