@@ -22,8 +22,10 @@ The applicant decides the scientific direction, what to adopt from review, and w
 
 > “Use this funding call and our draft to check whether the aims fit the team’s existing evidence. Review the argument independently, then give me a revision we can discuss.”
 
+> “We received three reviewer critiques on our proposal. Walk through them with our existing aims, propose a concrete revision plan, and draft a point-by-point response.”
+
 ## Get started
 
-Install **Med Auto Grant** from the OPL Software Center. Open or start an application and share the call, the material you have, and what you want to resolve in this round. [Usage guide](docs/product.md) · [Current status](docs/status.md)
+Install **[One Person Lab App](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest)** first, then install **Med Auto Grant** from the OPL Software Center. Open or start an application and share the call, the material you have, and what you want to resolve in this round. [Usage guide](docs/product.md) · [Current status](docs/status.md)
 
 [Project scope](docs/project.md) · [Documentation](docs/README.md) · [Managing knowledge and sources](docs/references/grant_strategy_memory_policy.md)
