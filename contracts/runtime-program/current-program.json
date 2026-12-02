@@ -35,8 +35,6 @@
     "owner_receipt": "contracts/owner_receipt_contract.json",
     "epistemic_review": "contracts/epistemic_review_scope_profile.json",
     "functional_audit": "contracts/functional_privatization_audit.json",
-    "runtime_profile": "contracts/stage_run_kernel_profile.json",
-    "live_progress": "contracts/live_stage_run_progress_evidence.json",
-    "production_acceptance": "contracts/production_acceptance/mag-production-acceptance.json"
+    "runtime_profile": "contracts/stage_run_kernel_profile.json"
   }
 }

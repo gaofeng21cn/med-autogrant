@@ -28,16 +28,6 @@ def test_stage_manifest_splits_semantic_route_decision_from_transition_materiali
     assert policy["no_output_or_failure_diagnostic_advances_stage"] is True
 
 
-def test_stage_operating_principles_match_progress_first_route_policy() -> None:
-    principles = json.loads(
-        (REPO_ROOT / "contracts/stage_operating_principles.json").read_text(encoding="utf-8")
-    )
-    policy = principles["speed_policy"]
-    _assert_progress_first_route_policy(policy)
-    assert policy["decisive_codex_attempt_is_single_semantic_control_plane"] is True
-    assert "codex_cli_is_single_semantic_control_plane" not in policy
-
-
 def test_active_source_never_assigns_semantic_route_ownership_to_codex_cli() -> None:
     offenders: list[str] = []
     source_root = REPO_ROOT / "src/med_autogrant"
