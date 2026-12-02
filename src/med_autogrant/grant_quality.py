@@ -77,21 +77,21 @@ def build_grant_quality_scorecard(document: dict[str, Any]) -> dict[str, Any]:
     ]
     unresolved_hard_issues = _dedupe_preserve_order(unresolved_hard_issues)
 
+    # Preserve the existing diagnostic score for scorecard and diff consumers.
     overall_score = round(sum(int(item["score"]) for item in dimensions) / len(dimensions))
     blocked_dimensions = [item for item in dimensions if item["status"] == "blocked"]
     lifecycle_stage = _nonempty_string(document.get("lifecycle_stage")) or "unknown"
     assessment_provenance = active_critique_ai_review_provenance(document)
     overall_status = _resolve_overall_status(
-        overall_score=overall_score,
         lifecycle_stage=lifecycle_stage,
-        blocked_dimensions=blocked_dimensions,
+        critique_summary=critique_summary,
+        required_input_gaps=_read_nonempty_string_list(intake_audit.get("blocking_gaps")),
         unresolved_hard_issues=unresolved_hard_issues,
         ai_reviewer_required=bool(assessment_provenance["ai_reviewer_required"]),
     )
     loop_gate = _build_loop_gate(
         lifecycle_stage=lifecycle_stage,
         overall_status=overall_status,
-        overall_score=overall_score,
         blocked_dimensions=blocked_dimensions,
         unresolved_hard_issues=unresolved_hard_issues,
         ai_reviewer_required=bool(assessment_provenance["ai_reviewer_required"]),
@@ -99,10 +99,7 @@ def build_grant_quality_scorecard(document: dict[str, Any]) -> dict[str, Any]:
 
     summary = _build_scorecard_summary(
         overall_status=overall_status,
-        overall_score=overall_score,
         blocked_dimensions=blocked_dimensions,
-        unresolved_hard_issues=unresolved_hard_issues,
-        ai_reviewer_required=bool(assessment_provenance["ai_reviewer_required"]),
     )
 
     return {
@@ -204,9 +201,7 @@ def build_grant_quality_diff(
 
     score_delta = current_scorecard["overall_score"] - previous_scorecard["overall_score"]
     overall_progression = _resolve_quality_progression(
-        score_delta=score_delta,
         closed_issue_ids=closed_issue_ids,
-        remaining_issue_ids=remaining_issue_ids,
         new_issue_ids=new_issue_ids,
     )
 

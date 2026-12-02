@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from med_autogrant.workspace_reference_validation import _draft_sections_link_object
 from med_autogrant.workspace_types import ValidationIssue
@@ -53,20 +53,7 @@ class _CritiqueSnapshot(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     verdict: Any = None
-    forced_rollback_stage: Any = None
-    forced_rollback_reason: Any = None
     reviewed_revision_plan_id: Any = None
-    blocking_issues: Any = None
-    necessity_scientific_value: Any = Field(default_factory=dict)
-    applicant_fit: Any = Field(default_factory=dict)
-    feasibility: Any = Field(default_factory=dict)
-
-
-class _ForcedRollbackRule(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    allowed_targets: frozenset[str]
-    invalid_target_message: str
 
 
 _CORE_GATES = (
@@ -134,27 +121,6 @@ _STAGE_POLICIES: dict[str, _StageContractPolicy] = {
         require_draft_sections=True,
     ),
 }
-
-_CRITIQUE_WEIGHT_SPEC: tuple[tuple[str, int], ...] = (
-    ("necessity_scientific_value", 60),
-    ("applicant_fit", 30),
-    ("feasibility", 10),
-)
-_FORBIDDEN_ROLLBACK_VERDICTS: dict[str, str] = {
-    "minor_revision": "minor_revision 不得携带 forced_rollback_stage。",
-    "ready_for_submission": "ready_for_submission 不得携带 forced_rollback_stage。",
-}
-_FORCED_ROLLBACK_RULES: dict[str, _ForcedRollbackRule] = {
-    "major_reframe": _ForcedRollbackRule(
-        allowed_targets=frozenset({"direction_screening", "question_refinement"}),
-        invalid_target_message="verdict=major_reframe 时 forced_rollback_stage 只能是 direction_screening 或 question_refinement。",
-    ),
-    "major_revision": _ForcedRollbackRule(
-        allowed_targets=frozenset({"argument_building", "fit_alignment"}),
-        invalid_target_message="verdict=major_revision 时 forced_rollback_stage 只能是 argument_building 或 fit_alignment。",
-    ),
-}
-
 
 def _find_active_draft(document: dict[str, Any], selection: dict[str, Any]) -> dict[str, Any] | None:
     active_draft_id = selection.get("active_draft_id")
@@ -238,18 +204,6 @@ def _validate_stage_requirements(
             reviewed_view=reviewed_view,
             issues=issues,
         )
-    if critique_view is not None:
-        _validate_forced_rollback_contract(critique_view=critique_view, issues=issues)
-    _validate_presubmission_gate_contract(
-        stage=stage,
-        gates=gates,
-        draft_view=draft_view,
-        revision_view=revision_view,
-        critique_view=critique_view,
-        issues=issues,
-    )
-    if critique_view is not None:
-        _validate_critique_weight_contract(critique_view=critique_view, issues=issues)
 
 
 def _validate_stage_material_requirements(
@@ -286,6 +240,13 @@ def _validate_stage_material_requirements(
                     message=f"{stage} 阶段必须存在非空 RevisionPlan。",
                 )
             )
+    if stage != "frozen" and gates.get("presubmission_frozen"):
+        issues.append(
+            ValidationIssue(
+                path="gates.presubmission_frozen",
+                message="只有 frozen 阶段才允许将 presubmission_frozen 置为 true。",
+            )
+        )
     if policy.require_presubmission_frozen and not gates.get("presubmission_frozen"):
         issues.append(
             ValidationIssue(
@@ -349,23 +310,6 @@ def _validate_active_draft_sections(
             )
 
 
-def _validate_critique_weight_contract(
-    *,
-    critique_view: _CritiqueSnapshot,
-    issues: list[ValidationIssue],
-) -> None:
-    for field, expected in _CRITIQUE_WEIGHT_SPEC:
-        criterion = getattr(critique_view, field)
-        weight = criterion.get("weight") if isinstance(criterion, dict) else None
-        if weight != expected:
-            issues.append(
-                ValidationIssue(
-                    path=f"mentor_critiques.{field}",
-                    message=f"{field} 的权重必须固定为 {expected}。",
-                )
-            )
-
-
 def _validate_revision_transition_contract(
     *,
     stage: Any,
@@ -382,6 +326,14 @@ def _validate_revision_transition_contract(
     has_completed_reviewed_revision = (
         reviewed_view is not None and reviewed_view.execution_status == "completed"
     )
+
+    if stage == "frozen" and execution_status != "completed":
+        issues.append(
+            ValidationIssue(
+                path="revision_plans.execution_status",
+                message="frozen 阶段的激活 RevisionPlan.execution_status 必须为 completed。",
+            )
+        )
 
     if (
         draft_status == "revised"
@@ -451,121 +403,5 @@ def _validate_revision_transition_contract(
                 ValidationIssue(
                     path="application_drafts.version_label",
                     message="激活草稿的 version_label 必须等于 post_revision_version_label。",
-                )
-            )
-
-
-def _validate_forced_rollback_contract(
-    *,
-    critique_view: _CritiqueSnapshot,
-    issues: list[ValidationIssue],
-) -> None:
-    verdict = critique_view.verdict
-    rollback_stage = critique_view.forced_rollback_stage
-    rollback_reason = critique_view.forced_rollback_reason
-
-    if rollback_stage is None:
-        if isinstance(rollback_reason, str) and rollback_reason.strip():
-            issues.append(
-                ValidationIssue(
-                    path="mentor_critiques.forced_rollback_reason",
-                    message="forced_rollback_stage 缺失时不得单独提供 forced_rollback_reason。",
-                )
-            )
-        return
-
-    if not isinstance(rollback_reason, str) or not rollback_reason.strip():
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.forced_rollback_reason",
-                message="forced_rollback_stage 存在时必须提供非空 forced_rollback_reason。",
-            )
-        )
-
-    if isinstance(verdict, str) and verdict in _FORBIDDEN_ROLLBACK_VERDICTS:
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.forced_rollback_stage",
-                message=_FORBIDDEN_ROLLBACK_VERDICTS[verdict],
-            )
-        )
-        return
-
-    rule = _FORCED_ROLLBACK_RULES.get(verdict) if isinstance(verdict, str) else None
-    if rule is None:
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.forced_rollback_stage",
-                message="只有 major_reframe 或 major_revision 才允许携带 forced_rollback_stage。",
-            )
-        )
-        return
-
-    if rollback_stage not in rule.allowed_targets:
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.forced_rollback_stage",
-                message=rule.invalid_target_message,
-            )
-        )
-
-
-def _validate_presubmission_gate_contract(
-    *,
-    stage: Any,
-    gates: dict[str, Any],
-    draft_view: _DraftSnapshot | None,
-    revision_view: _RevisionPlanSnapshot | None,
-    critique_view: _CritiqueSnapshot | None,
-    issues: list[ValidationIssue],
-) -> None:
-    presubmission_frozen = bool(gates.get("presubmission_frozen"))
-    if stage != "frozen" and presubmission_frozen:
-        issues.append(
-            ValidationIssue(
-                path="gates.presubmission_frozen",
-                message="只有 frozen 阶段才允许将 presubmission_frozen 置为 true。",
-            )
-        )
-        return
-
-    if stage != "frozen" or critique_view is None:
-        return
-
-    if revision_view is None or revision_view.execution_status != "completed":
-        issues.append(
-            ValidationIssue(
-                path="revision_plans.execution_status",
-                message="frozen 阶段的激活 RevisionPlan.execution_status 必须为 completed。",
-            )
-        )
-
-    if (
-        revision_view is not None
-        and draft_view is not None
-        and revision_view.post_revision_version_label != draft_view.version_label
-    ):
-        issues.append(
-            ValidationIssue(
-                path="revision_plans.post_revision_version_label",
-                message="frozen 阶段的激活 RevisionPlan.post_revision_version_label 必须等于激活草稿 version_label。",
-            )
-        )
-
-    if critique_view.blocking_issues:
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.blocking_issues",
-                message="frozen 阶段的激活批注 blocking_issues 必须为空。",
-            )
-        )
-
-    for field, _ in _CRITIQUE_WEIGHT_SPEC:
-        criterion = getattr(critique_view, field)
-        if isinstance(criterion, dict) and criterion.get("blocking_issues"):
-            issues.append(
-                ValidationIssue(
-                    path=f"mentor_critiques.{field}.blocking_issues",
-                    message=f"frozen 阶段的 {field}.blocking_issues 必须为空。",
                 )
             )

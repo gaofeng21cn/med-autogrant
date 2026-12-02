@@ -43,7 +43,7 @@ def _assess_scientific_question_validity(context: QualityContext) -> dict[str, A
             dimension_id="scientific_question_validity",
             summary="当前缺少已冻结 scientific question，质量治理无法确认问题成立性。",
             score=0,
-            blockers=["缺少已冻结 scientific question。"],
+            blockers=[],
             evidence_gaps=["selected_question 未生成。"],
             context=context,
         )
@@ -61,10 +61,10 @@ def _assess_scientific_question_validity(context: QualityContext) -> dict[str, A
         for field_name in required_fields
         if not _nonempty_string(selected_question.get(field_name))
     ]
-    structural_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
+    diagnostic_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
     linked_evidence_ids = _read_nonempty_string_list(selected_question.get("linked_evidence_ids"))
     if linked_evidence_ids:
-        structural_score = min(100, structural_score + 10)
+        diagnostic_score = min(100, diagnostic_score + 10)
 
     blockers: list[str] = []
     evidence_gaps: list[str] = []
@@ -86,7 +86,7 @@ def _assess_scientific_question_validity(context: QualityContext) -> dict[str, A
     return _finalize_dimension(
         dimension_id="scientific_question_validity",
         summary=summary,
-        score=structural_score,
+        score=diagnostic_score,
         blockers=blockers,
         evidence_gaps=evidence_gaps,
         evidence_refs=linked_evidence_ids,
@@ -104,7 +104,7 @@ def _assess_necessity_value_closure(context: QualityContext) -> dict[str, Any]:
             dimension_id="necessity_value_closure",
             summary="当前缺少 argument chain，无法判断必要性与科学价值是否闭合。",
             score=0,
-            blockers=["缺少 argument chain。"],
+            blockers=[],
             evidence_gaps=["argument chain 未生成。"],
             context=context,
         )
@@ -121,10 +121,10 @@ def _assess_necessity_value_closure(context: QualityContext) -> dict[str, Any]:
         for field_name in required_fields
         if not _nonempty_string(argument_chain.get(field_name))
     ]
-    structural_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
+    diagnostic_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
     linked_evidence_ids = _read_nonempty_string_list(argument_chain.get("linked_evidence_ids"))
     if linked_evidence_ids:
-        structural_score = min(100, structural_score + 8)
+        diagnostic_score = min(100, diagnostic_score + 8)
 
     blockers: list[str] = []
     evidence_gaps: list[str] = []
@@ -132,7 +132,7 @@ def _assess_necessity_value_closure(context: QualityContext) -> dict[str, Any]:
         necessity_payload = critique_summary.get("necessity_scientific_value") or {}
         critique_score = _safe_int(necessity_payload.get("score"))
         if critique_score is not None:
-            structural_score = round((structural_score + critique_score) / 2)
+            diagnostic_score = round((diagnostic_score + critique_score) / 2)
         blockers.extend(_read_nonempty_string_list(necessity_payload.get("blocking_issues")))
     if missing_fields:
         evidence_gaps.append(f"necessity chain 缺少字段: {', '.join(missing_fields)}")
@@ -149,7 +149,7 @@ def _assess_necessity_value_closure(context: QualityContext) -> dict[str, Any]:
     return _finalize_dimension(
         dimension_id="necessity_value_closure",
         summary=summary,
-        score=structural_score,
+        score=diagnostic_score,
         blockers=blockers,
         evidence_gaps=evidence_gaps,
         evidence_refs=_dedupe_preserve_order(linked_evidence_ids + active_argument_evidence),
@@ -166,7 +166,7 @@ def _assess_applicant_fit(context: QualityContext) -> dict[str, Any]:
             dimension_id="applicant_fit",
             summary="当前缺少 applicant fit mapping，无法确认申请人与问题的适配度。",
             score=0,
-            blockers=["缺少 applicant fit mapping。"],
+            blockers=[],
             evidence_gaps=["fit mapping 未生成。"],
             context=context,
         )
@@ -182,10 +182,10 @@ def _assess_applicant_fit(context: QualityContext) -> dict[str, Any]:
         for field_name in required_fields
         if not _nonempty_string(fit_mapping.get(field_name))
     ]
-    structural_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
+    diagnostic_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
     linked_evidence_ids = _read_nonempty_string_list(fit_mapping.get("linked_evidence_ids"))
     if linked_evidence_ids:
-        structural_score = min(100, structural_score + 10)
+        diagnostic_score = min(100, diagnostic_score + 10)
 
     blockers: list[str] = []
     evidence_gaps: list[str] = []
@@ -193,7 +193,7 @@ def _assess_applicant_fit(context: QualityContext) -> dict[str, Any]:
         applicant_fit_payload = critique_summary.get("applicant_fit") or {}
         critique_score = _safe_int(applicant_fit_payload.get("score"))
         if critique_score is not None:
-            structural_score = round((structural_score + critique_score) / 2)
+            diagnostic_score = round((diagnostic_score + critique_score) / 2)
         blockers.extend(_read_nonempty_string_list(applicant_fit_payload.get("blocking_issues")))
     if missing_fields:
         evidence_gaps.append(f"applicant fit 缺少字段: {', '.join(missing_fields)}")
@@ -204,7 +204,7 @@ def _assess_applicant_fit(context: QualityContext) -> dict[str, Any]:
     return _finalize_dimension(
         dimension_id="applicant_fit",
         summary=summary,
-        score=structural_score,
+        score=diagnostic_score,
         blockers=blockers,
         evidence_gaps=evidence_gaps,
         evidence_refs=linked_evidence_ids,
@@ -221,7 +221,7 @@ def _assess_technical_feasibility(context: QualityContext) -> dict[str, Any]:
             dimension_id="technical_feasibility",
             summary="当前缺少 fit mapping，无法确认技术路线可行性。",
             score=0,
-            blockers=["缺少技术路线映射。"],
+            blockers=[],
             evidence_gaps=["fit mapping 未生成。"],
             context=context,
         )
@@ -236,14 +236,14 @@ def _assess_technical_feasibility(context: QualityContext) -> dict[str, Any]:
         for field_name in required_fields
         if not _nonempty_string(fit_mapping.get(field_name))
     ]
-    structural_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
+    diagnostic_score = round((len(required_fields) - len(missing_fields)) / len(required_fields) * 100)
     blockers: list[str] = []
     evidence_gaps: list[str] = []
     if critique_summary is not None:
         feasibility_payload = critique_summary.get("feasibility") or {}
         critique_score = _safe_int(feasibility_payload.get("score"))
         if critique_score is not None:
-            structural_score = round((structural_score + critique_score) / 2)
+            diagnostic_score = round((diagnostic_score + critique_score) / 2)
         blockers.extend(_read_nonempty_string_list(feasibility_payload.get("blocking_issues")))
     if missing_fields:
         evidence_gaps.append(f"feasibility 缺少字段: {', '.join(missing_fields)}")
@@ -251,7 +251,7 @@ def _assess_technical_feasibility(context: QualityContext) -> dict[str, Any]:
     return _finalize_dimension(
         dimension_id="technical_feasibility",
         summary=summary,
-        score=structural_score,
+        score=diagnostic_score,
         blockers=blockers,
         evidence_gaps=evidence_gaps,
         evidence_refs=_read_nonempty_string_list(fit_mapping.get("linked_evidence_ids")),
@@ -300,15 +300,9 @@ def _assess_claim_evidence_coverage(context: QualityContext) -> dict[str, Any]:
             evidence_gaps.append(f"{group_name} 尚未形成直接 evidence coverage。")
     if section_count and traced_section_count < section_count:
         evidence_gaps.append("部分草稿章节缺少 linked_object_ids，claim traceability 不完整。")
-    blockers = [
-        item
-        for item in evidence_gaps
-        if "尚未形成直接 evidence coverage" in item
-    ]
-
     summary = (
         "关键主张已具备 evidence coverage 与草稿 traceability。"
-        if not blockers
+        if not evidence_gaps
         else "关键主张仍存在 evidence coverage 缺口。"
     )
     evidence_refs = _read_nested_string_list(evidence_grounding, "evidence_inventory", "primary_evidence_ids")
@@ -316,7 +310,7 @@ def _assess_claim_evidence_coverage(context: QualityContext) -> dict[str, Any]:
         dimension_id="claim_evidence_coverage",
         summary=summary,
         score=score,
-        blockers=blockers,
+        blockers=[],
         evidence_gaps=evidence_gaps,
         evidence_refs=evidence_refs,
         context=context,
@@ -325,10 +319,8 @@ def _assess_claim_evidence_coverage(context: QualityContext) -> dict[str, Any]:
 
 def _assess_unresolved_hard_issues(context: QualityContext) -> dict[str, Any]:
     intake_audit = context["intake_audit"]
-    evidence_grounding = context["evidence_grounding"]
     critique_summary = context["critique_summary"]
     hard_issues = _read_nonempty_string_list(intake_audit.get("blocking_gaps"))
-    hard_issues.extend(_read_nonempty_string_list(evidence_grounding.get("evidence_gaps")))
     if critique_summary is not None:
         hard_issues.extend(_read_nonempty_string_list(critique_summary.get("blocking_issues")))
     hard_issues = _dedupe_preserve_order(hard_issues)

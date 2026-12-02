@@ -244,7 +244,6 @@ def test_critique_executor_payloads_stamp_known_ai_reviewer_owners(monkeypatch: 
         "grant_run_id": "grant-run-1",
         "workspace_id": "workspace-1",
     }
-    critique_policy = {"weighted_dimensions": []}
     payload = {
         "overall_diagnosis": "diagnosis",
         "necessity_scientific_value": {},
@@ -269,7 +268,6 @@ def test_critique_executor_payloads_stamp_known_ai_reviewer_owners(monkeypatch: 
     )
     codex_critique = _normalize_mentor_critique(
         critique_context=critique_context,
-        critique_policy=critique_policy,
         executor_payload=codex_executor,
         payload=payload,
     )

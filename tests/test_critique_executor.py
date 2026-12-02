@@ -59,9 +59,9 @@ class CritiqueExecutionDocumentTest(unittest.TestCase):
             (
                 load_workspace_document(DRAFTING_EXAMPLE_PATH),
                 (
-                    "must each be an object with exactly weight, score, judgment",
-                    "necessity_scientific_value=60, applicant_fit=30, feasibility=10",
-                    "do not force your review order from the numeric split",
+                    "weight and score are optional diagnostics",
+                    "review focus [necessity_scientific_value]",
+                    "prioritize issues based on their impact",
                     "smallest coherent repair plan",
                 ),
             ),
@@ -70,8 +70,8 @@ class CritiqueExecutionDocumentTest(unittest.TestCase):
                 (
                     "policy_id: nih_r21_significance_innovation_v1",
                     "persona role: NIH R21 scientific reviewer",
-                    "significance=45, innovation=35, investigator_environment_fit=20",
-                    "inspect the proposal holistically",
+                    "review focus [innovation]",
+                    "Inspect the proposal holistically",
                 ),
             ),
         )
@@ -93,12 +93,13 @@ class CritiqueExecutionDocumentTest(unittest.TestCase):
         )
         for input_path, packet_path, revision_id, reviewed_revision_id, pre_version in cases:
             with self.subTest(input=input_path.name):
+                packet = _closeout_packet(packet_path)
+                packet["mentor_critique"]["necessity_scientific_value"]["weight"] = 50
+                packet["mentor_critique"]["applicant_fit"].pop("weight")
                 payload = build_critique_execution_document(
                     document=load_workspace_document(input_path),
                     input_path=input_path,
-                    executor_runner=lambda _request, *, timeout_seconds: _codex_receipt(
-                        _closeout_packet(packet_path)
-                    ),
+                    executor_runner=lambda _request, *, timeout_seconds: _codex_receipt(packet),
                 )
                 workspace = payload["critique_workspace"]
                 critique = workspace["mentor_critiques"][-1]
@@ -109,10 +110,8 @@ class CritiqueExecutionDocumentTest(unittest.TestCase):
                 self.assertEqual(critique.get("reviewed_revision_plan_id"), reviewed_revision_id)
                 self.assertEqual(revision["revision_plan_id"], revision_id)
                 self.assertEqual(revision["pre_revision_version_label"], pre_version)
-                self.assertEqual(
-                    [critique[field]["weight"] for field in ("necessity_scientific_value", "applicant_fit", "feasibility")],
-                    [60, 30, 10],
-                )
+                self.assertEqual(critique["necessity_scientific_value"]["weight"], 50)
+                self.assertNotIn("weight", critique["applicant_fit"])
                 self.assertTrue(evidence["no_shared_context_verified"])
                 self.assertEqual(revision["execution_status"], "planned")
                 self.assertTrue(validate_workspace_document(workspace).ok)

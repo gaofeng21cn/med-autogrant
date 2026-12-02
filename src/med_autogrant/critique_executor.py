@@ -9,7 +9,6 @@ from typing import Any
 from med_autogrant.app_contribution import current_review_feedback
 from med_autogrant.critique_policy import (
     build_policy_prompt_lines,
-    build_weight_contract,
     resolve_critique_policy_from_document,
 )
 from med_autogrant.domain_executor_client import ExecutorRunner, run_domain_executor
@@ -39,7 +38,6 @@ def build_critique_execution_document(
 ) -> dict[str, Any]:
     state = _build_workspace_state(document)
     critique_context = _build_critique_context(document=document, state=state)
-    critique_policy = resolve_critique_policy_from_document(document)
     prompt = _build_critique_prompt(context=critique_context, input_path=input_path)
     payload, executor_payload = _run_critique_generation(
         prompt=prompt,
@@ -49,7 +47,6 @@ def build_critique_execution_document(
     )
     critique = _normalize_mentor_critique(
         critique_context=critique_context,
-        critique_policy=critique_policy,
         executor_payload=executor_payload,
         payload=_require_object(payload, "mentor_critique"),
     )
@@ -230,9 +227,6 @@ def _build_critique_prompt(*, context: dict[str, Any], input_path: str | Path) -
     revision_schema = (SchemaStore().root / "revision-plan.schema.json").resolve()
     critique_policy = resolve_critique_policy_from_document(_require_object(context, "document"))
     policy_lines = build_policy_prompt_lines(critique_policy)
-    weight_contract = build_weight_contract(critique_policy)
-    weight_split = ", ".join(f"{field}={weight}" for field, weight in weight_contract.items())
-    weighted_score_fields = " / ".join(weight_contract)
     reviewed_revision_id = None
     if isinstance(context["active_revision_plan"], dict) and context["lifecycle_stage"] == "revision":
         reviewed_revision_id = context["active_revision_plan"]["revision_plan_id"]
@@ -271,12 +265,7 @@ def _build_critique_prompt(*, context: dict[str, Any], input_path: str | Path) -
             "- choose repair actions and scope from the actual diagnosis; cross-section restructuring and upstream route-back are allowed when the argument cannot be repaired locally",
             "- target_ref and required_input_ids must make every proposed repair traceable to the affected artifact and known evidence",
             "- every planned repair needs a directly applicable mutation_payload; choose section scope or whole-draft sections scope from the diagnosis and attached schema",
-            f"- preserve these profile reporting weights in the schema fields: {weight_split}",
-            (
-                f"- mentor_critique.{weighted_score_fields} must each be "
-                "an object with exactly weight, score, judgment"
-            ),
-            "- do not emit rationale or verdict inside these weighted score blocks",
+            "- provide a judgment in each MentorCritique criterion required by the schema; weight and score are optional diagnostics",
             "- do not invent comparison_summary for a planned revision plan",
             "- set revision_plan.execution_status to planned",
             "- revision_plan.pre_revision_version_label must equal the current draft version_label",
@@ -301,7 +290,6 @@ def _build_critique_prompt(*, context: dict[str, Any], input_path: str | Path) -
 def _normalize_mentor_critique(
     *,
     critique_context: dict[str, Any],
-    critique_policy: dict[str, Any],
     executor_payload: dict[str, Any],
     payload: dict[str, Any],
 ) -> dict[str, Any]:
@@ -323,9 +311,6 @@ def _normalize_mentor_critique(
         critique["reviewed_revision_plan_id"] = critique_context["active_revision_plan"]["revision_plan_id"]
     else:
         critique.pop("reviewed_revision_plan_id", None)
-    for field_name, expected_weight in build_weight_contract(critique_policy).items():
-        criterion = _require_object(critique, field_name)
-        criterion["weight"] = expected_weight
     _validate_schema_payload(
         critique,
         schema_file="mentor-critique.schema.json",

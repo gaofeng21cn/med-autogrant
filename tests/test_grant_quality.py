@@ -51,11 +51,10 @@ class GrantQualityScorecardTest(unittest.TestCase):
         set_owner(document, "Codex CLI critique executor", independent=True)
         scorecard = build_grant_quality_scorecard(document)
 
-        self.assertEqual(scorecard["overall_status"], "blocked")
+        self.assertEqual(scorecard["overall_status"], "in_review")
         self.assertEqual(scorecard["loop_gate"]["action"], "route_back_recommended")
         self.assertEqual(scorecard["loop_gate"]["recommended_stage"], "argument_building")
         self.assertGreater(scorecard["overall_score"], 0)
-        self.assertLessEqual(scorecard["overall_score"], 85)
         self.assertEqual(len(scorecard["dimensions"]), 7)
         self.assertTrue(scorecard["unresolved_hard_issues"])
         self.assertTrue(any(item["dimension_id"] == "necessity_value_closure" for item in scorecard["tracked_issues"]))
@@ -67,6 +66,7 @@ class GrantQualityScorecardTest(unittest.TestCase):
 
         self.assertEqual(scorecard["assessment_owner"], "projection_only")
         self.assertTrue(scorecard["ai_reviewer_required"])
+        self.assertEqual(scorecard["overall_status"], "review_pending")
         self.assertEqual(scorecard["loop_gate"]["recommended_stage"], "critique")
         self.assertIsNone(scorecard["independent_review_evidence"])
         self.assertTrue(scorecard["ai_reviewer_blocker_reason"])
@@ -84,6 +84,13 @@ class GrantQualityScorecardTest(unittest.TestCase):
     def test_scorecard_marks_ai_backed_frozen_workspace_as_submission_grade_candidate(self) -> None:
         document = load(FROZEN_PATH)
         set_owner(document, "Codex CLI critique executor", independent=True)
+        critique = active_critique(document)
+        for field in ("necessity_scientific_value", "applicant_fit", "feasibility"):
+            critique[field]["score"] = 0
+        document["scientific_question_cards"][0].pop("why_now", None)
+        for key in ("direction_hypotheses", "scientific_question_cards", "argument_chains", "applicant_fit_mappings"):
+            document[key][0].pop("linked_evidence_ids", None)
+        document.pop("grant_evidence_grounding", None)
         scorecard = build_grant_quality_scorecard(document)
 
         self.assertEqual(scorecard["assessment_owner"], "ai_reviewer_backed")
@@ -91,7 +98,7 @@ class GrantQualityScorecardTest(unittest.TestCase):
         self.assertEqual(scorecard["loop_gate"]["action"], "ready_for_submission")
         self.assertIsNone(scorecard["loop_gate"]["recommended_stage"])
         self.assertEqual(scorecard["unresolved_hard_issues"], [])
-        self.assertGreaterEqual(scorecard["overall_score"], 85)
+        self.assertLess(scorecard["overall_score"], 70)
         self.assertEqual(scorecard["review_artifact_ref"], "mentor_critiques::critique-v1")
 
     def test_scorecard_rejects_imprecise_critique_owner_as_projection_only(self) -> None:
@@ -100,7 +107,21 @@ class GrantQualityScorecardTest(unittest.TestCase):
         scorecard = build_grant_quality_scorecard(document)
 
         self.assertEqual(scorecard["assessment_owner"], "projection_only")
-        self.assertEqual(scorecard["overall_status"], "blocked")
+        self.assertEqual(scorecard["overall_status"], "review_pending")
+
+    def test_high_diagnostic_score_does_not_override_reviewer_verdict(self) -> None:
+        document = load(FROZEN_PATH)
+        document["lifecycle_stage"] = "critique"
+        document["gates"]["presubmission_frozen"] = False
+        document["application_drafts"][0]["status"] = "revised"
+        set_owner(document, "Codex CLI critique executor", independent=True)
+        active_critique(document)["verdict"] = "minor_revision"
+
+        scorecard = build_grant_quality_scorecard(document)
+
+        self.assertGreaterEqual(scorecard["overall_score"], 85)
+        self.assertEqual(scorecard["overall_status"], "in_review")
+        self.assertEqual(scorecard["loop_gate"]["action"], "continue")
 
 
 class GrantQualityDiffTest(unittest.TestCase):

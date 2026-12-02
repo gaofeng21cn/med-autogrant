@@ -189,7 +189,7 @@ class WorkspaceSummaryTest(unittest.TestCase):
                 "direction_screening_requires_candidate",
                 DIRECTION_EXAMPLE_PATH,
                 lambda document: document.__setitem__("direction_hypotheses", []),
-                ("direction_hypotheses", "P2.A 方向阶段必须保留至少一个可论证 DirectionHypothesis。"),
+                ("direction_hypotheses", "必须且只能有一个 decision_status=selected 的 DirectionHypothesis。"),
             ),
             (
                 "fit_alignment_active_mapping",
@@ -228,12 +228,6 @@ class WorkspaceSummaryTest(unittest.TestCase):
                 ("current_selection.selected_question_id", "未找到对应的 ScientificQuestionCard。"),
             ),
             (
-                "critique_current_question",
-                CRITIQUE_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][0].__setitem__("current_scientific_question", "错误的问题表述"),
-                ("mentor_critiques.current_scientific_question", "激活批注必须锚定当前选中问题的 core_question。"),
-            ),
-            (
                 "critique_revision_plan_items",
                 EXAMPLE_PATH,
                 lambda document: document["revision_plans"][0].__setitem__("items", []),
@@ -259,18 +253,6 @@ class WorkspaceSummaryTest(unittest.TestCase):
                 ("application_drafts.status", "frozen 阶段的激活草稿 status 必须为 frozen。"),
             ),
             (
-                "forced_rollback_reason",
-                FORCED_ROLLBACK_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][1].pop("forced_rollback_reason"),
-                ("mentor_critiques.forced_rollback_reason", "forced_rollback_stage 存在时必须提供非空 forced_rollback_reason。"),
-            ),
-            (
-                "forced_rollback_target",
-                FORCED_ROLLBACK_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][1].__setitem__("forced_rollback_stage", "question_refinement"),
-                ("mentor_critiques.forced_rollback_stage", "verdict=major_revision 时 forced_rollback_stage 只能是 argument_building 或 fit_alignment。"),
-            ),
-            (
                 "non_frozen_presubmission_gate",
                 READY_FOR_SUBMISSION_EXAMPLE_PATH,
                 lambda document: document["gates"].__setitem__("presubmission_frozen", True),
@@ -281,14 +263,6 @@ class WorkspaceSummaryTest(unittest.TestCase):
                 PRESUBMISSION_FROZEN_EXAMPLE_PATH,
                 mark_frozen_without_completed_revision,
                 ("revision_plans.execution_status", "frozen 阶段的激活 RevisionPlan.execution_status 必须为 completed。"),
-            ),
-            (
-                "frozen_blocking_issues",
-                PRESUBMISSION_FROZEN_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][0]["feasibility"].__setitem__(
-                    "blocking_issues", ["仍缺关键闭环实验。"]
-                ),
-                ("mentor_critiques.feasibility.blocking_issues", "frozen 阶段的 feasibility.blocking_issues 必须为空。"),
             ),
             (
                 "completed_revision_requires_revised_draft",
@@ -342,24 +316,34 @@ class WorkspaceSummaryTest(unittest.TestCase):
                 ),
                 ("application_drafts.status", "critique 阶段的激活草稿 status 必须为 draft 或 revised。"),
             ),
-            (
-                "minor_revision_forced_rollback_stage",
-                FORCED_ROLLBACK_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][1].__setitem__("verdict", "minor_revision"),
-                ("mentor_critiques.forced_rollback_stage", "minor_revision 不得携带 forced_rollback_stage。"),
-            ),
-            (
-                "ready_for_submission_forced_rollback_stage",
-                FORCED_ROLLBACK_EXAMPLE_PATH,
-                lambda document: document["mentor_critiques"][1].__setitem__("verdict", "ready_for_submission"),
-                ("mentor_critiques.forced_rollback_stage", "ready_for_submission 不得携带 forced_rollback_stage。"),
-            ),
         )
         for label, path, mutate, expected in cases:
             with self.subTest(case=label):
                 document = copy.deepcopy(self.load_example(path))
                 mutate(document)
                 self.assert_validation_error(document, expected)
+
+    def test_validation_accepts_reviewer_judgment_with_optional_diagnostics(self) -> None:
+        document = self.load_example(FORCED_ROLLBACK_EXAMPLE_PATH)
+        critique = document["mentor_critiques"][1]
+        critique["necessity_scientific_value"]["weight"] = 45
+        critique["applicant_fit"].pop("weight")
+        critique["current_scientific_question"] = "批注用自己的话概括当前科学问题。"
+        critique["verdict"] = "minor_revision"
+        critique["forced_rollback_stage"] = "question_refinement"
+        critique.pop("forced_rollback_reason")
+        self.assert_validation_ok(document)
+
+        critique["forced_rollback_stage"] = "unknown_stage"
+        self.assertFalse(validate_workspace_document(document).ok)
+        critique["forced_rollback_stage"] = "question_refinement"
+        critique["applicant_fit"].pop("judgment")
+        self.assertFalse(validate_workspace_document(document).ok)
+
+    def test_validation_accepts_frozen_workspace_with_review_findings(self) -> None:
+        document = self.load_example(PRESUBMISSION_FROZEN_EXAMPLE_PATH)
+        document["mentor_critiques"][0]["feasibility"]["blocking_issues"] = ["评审记录的可行性问题。"]
+        self.assert_validation_ok(document)
 
     def test_summary_exposes_stage_and_review_fields(self) -> None:
         cases = (

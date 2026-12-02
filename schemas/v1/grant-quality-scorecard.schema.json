@@ -311,12 +311,14 @@
           "type": "string",
           "enum": [
             "strong",
+            "no_findings",
             "watch",
             "fragile",
             "blocked"
           ]
         },
         "score": {
+          "description": "Diagnostic metric for comparison. The dimension status does not depend on this value.",
           "type": "integer",
           "minimum": 0,
           "maximum": 100
@@ -361,7 +363,8 @@
           "enum": [
             "ready_for_submission",
             "continue",
-            "rollback_required"
+            "rollback_required",
+            "route_back_recommended"
           ]
         },
         "recommended_stage": {
@@ -443,11 +446,14 @@
           "type": "string",
           "enum": [
             "blocked",
+            "review_pending",
+            "in_review",
             "near_submission_candidate",
             "submission_grade_candidate"
           ]
         },
         "overall_score": {
+          "description": "Diagnostic metric for comparison. The assessment status and route do not depend on this value.",
           "type": "integer",
           "minimum": 0,
           "maximum": 100
