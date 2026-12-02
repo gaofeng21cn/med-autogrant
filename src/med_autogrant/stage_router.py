@@ -68,7 +68,7 @@ def _determine_structural_next_step(document: dict[str, Any]) -> dict[str, Any]:
         active_draft = context.active_draft
         verdict = critique["verdict"]
         forced_rollback_stage = critique.get("forced_rollback_stage")
-        forced_rollback_reason = critique.get("forced_rollback_reason")
+        forced_rollback_reason = critique.get("forced_rollback_reason") or critique["overall_diagnosis"]
         if forced_rollback_stage is not None:
             return _with_ai_route_context(
                 {

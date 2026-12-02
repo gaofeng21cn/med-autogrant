@@ -7,20 +7,15 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 class CritiquePolicyContractTest(unittest.TestCase):
-    def test_default_nsfc_policy_exposes_explicit_weight_and_output_contract(self) -> None:
+    def test_default_nsfc_policy_exposes_review_focus_and_output_contract(self) -> None:
         from med_autogrant.critique_policy import (
             DEFAULT_NSFC_CRITIQUE_POLICY,
-            build_weight_contract,
         )
 
         self.assertEqual(DEFAULT_NSFC_CRITIQUE_POLICY["policy_id"], "nsfc_mentor_critique_v1")
         self.assertEqual(
-            build_weight_contract(DEFAULT_NSFC_CRITIQUE_POLICY),
-            {
-                "necessity_scientific_value": 60,
-                "applicant_fit": 30,
-                "feasibility": 10,
-            },
+            [item["field"] for item in DEFAULT_NSFC_CRITIQUE_POLICY["review_dimensions"]],
+            ["necessity_scientific_value", "applicant_fit", "feasibility"],
         )
         self.assertIn(
             "clearly separate scientific question framing from engineering task decomposition",

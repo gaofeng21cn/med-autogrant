@@ -142,7 +142,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "weight",
         "judgment"
       ],
       "properties": {

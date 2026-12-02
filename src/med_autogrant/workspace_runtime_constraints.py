@@ -37,8 +37,6 @@ class _WorkspaceRuntimeRequirements(BaseModel):
     fit_mapping: bool = False
     draft: bool = False
     revision_plan: bool = False
-    direction_count: bool = False
-    critique_question_anchor: bool = False
 
 
 class _CurrentSelectionSnapshot(BaseModel):
@@ -67,8 +65,6 @@ _STAGE_REQUIREMENTS: dict[str, _WorkspaceRuntimeRequirements] = {
         fit_mapping=rank >= _STAGE_RANK["fit_alignment"],
         draft=rank >= _STAGE_RANK["outline"],
         revision_plan=rank >= _STAGE_RANK["critique"],
-        direction_count=stage in {"direction_screening", "question_refinement"},
-        critique_question_anchor=rank >= _STAGE_RANK["critique"],
     )
     for stage, rank in _STAGE_RANK.items()
 }
@@ -260,13 +256,6 @@ def _validate_runtime_constraints(document: dict[str, Any]) -> list[ValidationIs
     raw_selection = document.get("current_selection")
     selection = _CurrentSelectionSnapshot.model_validate(raw_selection if isinstance(raw_selection, dict) else {})
 
-    if requirements.direction_count and len(document.get("direction_hypotheses", [])) < 1:
-        issues.append(
-            ValidationIssue(
-                path="direction_hypotheses",
-                message="P2.A 方向阶段必须保留至少一个可论证 DirectionHypothesis。",
-            )
-        )
     if requirements.direction and _selected_direction_count(document) != 1:
         issues.append(
             ValidationIssue(
@@ -421,19 +410,6 @@ def _validate_runtime_constraints(document: dict[str, Any]) -> list[ValidationIs
             critiques=critiques,
             revision_plans=revision_plans,
             issues=issues,
-        )
-
-    if (
-        requirements.critique_question_anchor
-        and active_critique is not None
-        and selected_question is not None
-        and active_critique.get("current_scientific_question") != selected_question.get("core_question")
-    ):
-        issues.append(
-            ValidationIssue(
-                path="mentor_critiques.current_scientific_question",
-                message="激活批注必须锚定当前选中问题的 core_question。",
-            )
         )
 
     _validate_reference_sets(document, issues)
