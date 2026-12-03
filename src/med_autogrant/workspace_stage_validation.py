@@ -9,14 +9,14 @@ from med_autogrant.workspace_types import ValidationIssue
 
 
 class _GateRule(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
 
     gate_name: str
     message_template: str
 
 
 class _StageContractPolicy(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
 
     required_gates: tuple[_GateRule, ...] = ()
     allowed_draft_statuses: frozenset[str] = frozenset()

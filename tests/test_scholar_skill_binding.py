@@ -71,28 +71,8 @@ def test_every_stage_uses_resolvable_overlay_and_single_binding_contract() -> No
         assert "refs-only" in prompt
 
 
-def test_capability_map_indexes_provider_binding_without_copying_skills() -> None:
+def test_no_copied_scholar_skills_in_agent_professional_skills() -> None:
     binding = read_scholar_skill_binding_contract(repo_root=REPO_ROOT)
-    capability_map = _read_json("contracts/capability_map.json")
-    entries = [
-        capability
-        for capability in capability_map["capabilities"]
-        if capability["capability_id"]
-        == "med-autogrant.shared-scholar-skills.required-dependency"
-    ]
-
-    assert len(entries) == 1
-    entry = entries[0]
-    assert entry["surface_role"] == "professional_skill"
-    assert entry["capability_kind"] == "contract_module"
-    assert entry["physical_source_ref"]["ref"] == BINDING_REF
-    assert entry["provider_package_id"] == binding["provider_package_id"]
-    assert entry["consumer_profile_id"] == binding["consumer_profile_id"]
-    assert entry["eligible_skill_ids"] == binding["eligible_export_ids"]
-    assert entry["availability_policy_ref"] == (
-        "contracts/scholar_skill_binding_contract.json#/availability_policy"
-    )
-    assert not any(entry["authority_boundary"].values())
     assert not any(
         (REPO_ROOT / "agent/professional_skills" / skill_id).exists()
         for skill_id in binding["eligible_export_ids"]

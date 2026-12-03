@@ -73,17 +73,14 @@ def build_domain_handler_export(
             "workspace_surface_kind": "nsfc_workspace",
             "workspace_path": str(resolved_input_path),
         },
-        "family_action_catalog": _read_contract("action_catalog.json"),
         "declarative_stage_manifest_ref": "agent/stages/manifest.json",
         "family_stage_control_plane_ref": "/product_entry_manifest/family_stage_control_plane",
-        "owner_receipt_contract": _read_contract("owner_receipt_contract.json"),
         "minimal_authority_functions": [
             {"authority_id": authority_id, "ref": ref}
             for authority_id, ref in AUTHORITY_FUNCTION_REFS.items()
         ],
         "ai_route_policy_ref": "agent/stages/manifest.json#/progress_first_policy",
         "allowed_dispatch_actions": sorted(ALLOWED_ACTIONS),
-        "generated_surface_handoff_ref": "contracts/generated_surface_handoff.json",
         "caller_boundary": {
             "direct_handler_owner": TARGET_DOMAIN_ID,
             "generated_caller_owner": "one-person-lab",

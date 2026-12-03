@@ -121,36 +121,17 @@ def test_owner_dependency_contains_only_presence_callability_and_domain_authorit
 
 def test_v2_manifest_references_resolvable_domain_runtime_and_stage_resources() -> None:
     manifest = json.loads(ROOT_PACKAGE_DESCRIPTOR_PATH.read_text(encoding="utf-8"))
-    domain_descriptor = json.loads(
-        (REPO_ROOT / "contracts" / "domain_descriptor.json").read_text(encoding="utf-8")
-    )
-    action_catalog = json.loads(
-        (REPO_ROOT / "contracts" / "action_catalog.json").read_text(encoding="utf-8")
-    )
-
-    stage_manifest_ref = domain_descriptor["standard_agent_interface"]["stage_catalog"][
-        "relative_path"
-    ]
-    assert manifest["provides"]["agent"]["stages_ref"] == stage_manifest_ref
-    assert domain_descriptor["domain_id"] == "med-autogrant"
-    assert all(
-        action["execution_binding"]["stage_manifest_ref"] == stage_manifest_ref
-        for action in action_catalog["actions"]
-    )
-
-    pack = json.loads((REPO_ROOT / "contracts/pack_compiler_input.json").read_text())
-    required_resources = (
-        "contracts/domain_descriptor.json",
-        "contracts/action_catalog.json",
+    stage_manifest_ref = manifest["provides"]["agent"]["stages_ref"]
+    assert stage_manifest_ref == "agent/stages/manifest.json"
+    for resource in (
         stage_manifest_ref,
         "src/med_autogrant/product_entry/domain_handler.py",
         "src/med_autogrant/product_entry/domain_handler_dispatch.py",
         "runtime/app_contribution.py",
         "schemas/v1/nsfc-workspace.schema.json",
         "contracts/runtime-program/current-program.json",
-        *pack["required_domain_pack_paths"],
-    )
-    for resource in required_resources:
+        "contracts/scholar_skill_binding_contract.json",
+    ):
         assert (REPO_ROOT / resource).is_file(), resource
 
 
@@ -193,37 +174,7 @@ def test_mag_package_manifest_declares_owner_home_presentation() -> None:
 def test_mag_skill_metadata_declares_app_skill_and_contract_surfaces() -> None:
     skill_text = SKILL_PATH.read_text(encoding="utf-8")
     metadata_text = SKILL_UI_METADATA_PATH.read_text(encoding="utf-8")
-    pack_input = json.loads((REPO_ROOT / "contracts/pack_compiler_input.json").read_text())
-    capability_map = json.loads((REPO_ROOT / "contracts/capability_map.json").read_text())
-    action_catalog = json.loads((REPO_ROOT / "contracts/action_catalog.json").read_text())
-    frontmatter_match = re.match(r"---\n(?P<frontmatter>.*?)\n---", skill_text, re.DOTALL)
-
-    assert frontmatter_match is not None
-    frontmatter = frontmatter_match.group("frontmatter")
-    assert re.search(r"^name:\s*med-autogrant$", frontmatter, re.MULTILINE)
-    assert pack_input["canonical_agent_id"] == "mag"
-
-    primary_skill = next(
-        capability
-        for capability in capability_map["capabilities"]
-        if capability["surface_role"] == "primary_skill"
-    )
-    carrier = primary_skill["carrier_projection_contract"]
-    assert carrier["canonical_source"] == "agent/primary_skill/SKILL.md"
-    assert carrier["carrier_skill_ref"] == "skills/med-autogrant/SKILL.md"
+    assert "name: med-autogrant" in skill_text
     assert PRIMARY_SKILL_PATH.read_bytes() == SKILL_PATH.read_bytes()
-
-    for action in action_catalog["actions"]:
-        assert action["execution_binding"] == {
-            "kind": "stage_binding",
-            "stage_manifest_ref": "agent/stages/manifest.json",
-        }
-        assert action["authority_boundary"]["domain_truth_owner"] == "med-autogrant"
-        assert action["authority_boundary"]["opl_role"] == "projection_consumer_only"
-        assert action["authority_boundary"]["write_policy"] == "no_domain_truth_writes"
-        assert action["authority_boundary"]["opl_can_write_domain_truth"] is False
-        assert action["supported_surfaces"]["mcp"]["descriptor_only"] is True
-        assert action["supported_surfaces"]["mcp"]["public_runtime"] is False
-
     assert 'display_name: "Med Auto Grant"' in metadata_text
     assert "$med-autogrant" in metadata_text

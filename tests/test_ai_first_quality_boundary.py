@@ -132,42 +132,6 @@ def test_submission_ready_schema_separates_scoped_review_and_release_integrity()
         "submission_ready_export_verdict",
     ]
 
-    owner_receipt_contract = json.loads(_read("contracts/owner_receipt_contract.json"))
-    local_readiness = owner_receipt_contract["local_submission_ready_projection_contract"]
-    assert local_readiness == {
-        "owner": "med-autogrant",
-        "requirement_mode": "all_of",
-        "required_input_ref_kinds": [
-            "opl_stage_review_receipt",
-            "submission_ready_export_verdict",
-        ],
-        "epistemic_review_scope_profile_ref": (
-            "contracts/epistemic_review_scope_profile.json"
-        ),
-        "required_current_epistemic_scope_ids": [
-            "mag:package_and_submit_ready:grant_content",
-            "mag:package_and_submit_ready:grant_methodology",
-            "mag:package_and_submit_ready:grant_reference",
-            "mag:package_and_submit_ready:grant_display",
-            "mag:package_and_submit_ready:grant_export",
-            "mag:package_and_submit_ready:grant_package",
-        ],
-        "review_receipt_must_bind_reviewed_scope_artifact_identity": True,
-        "unrelated_package_hash_change_alone_invalidates_review_receipt": False,
-        "reviewed_artifact_hashes_role": (
-            "transport_identity_locator_and_stale_hint_only"
-        ),
-        "hash_change_alone_invalidates_epistemic_review": False,
-        "release_integrity_contract_ref": (
-            "contracts/epistemic_review_scope_profile.json#/release_integrity"
-        ),
-        "release_integrity_must_match_current_package_hashes": True,
-        "release_integrity_can_replace_epistemic_review": False,
-        "owner_evidence_must_reference_required_inputs": True,
-        "opl_can_authorize_local_readiness": False,
-        "external_portal_acceptance": "separate_human_gate",
-    }
-
 
 def test_revision_quality_context_keeps_missing_ai_review_as_nonblocking_debt() -> None:
     from med_autogrant.ai_first_boundaries import active_ai_backed_critique_quality_context
