@@ -16,7 +16,7 @@ Canonical OPL Agent and Package id is `mag`; `med-autogrant` is the repository, 
 
 ## Action Routing
 
-Use one of the three public actions declared in `contracts/action_catalog.json`:
+Use one of the three public actions declared in `agent/stages/manifest.json`:
 
 - `open_grant_user_loop`: default end-to-end entry. Use for a new or continuing funding-call workflow spanning intake, fundability strategy, aims/structure, proposal authoring, and review/rebuttal.
 - `build_direct_entry`: enter `proposal_authoring` directly only when the current workspace already contains sufficient accepted call, strategy, and structure refs for the requested bounded authoring task.
@@ -49,10 +49,7 @@ Do not expose repo-local CLI commands, `MedAutoGrantDomainEntry`, domain-handler
 
 ## References
 
-- `contracts/action_catalog.json`
 - `agent/stages/manifest.json`
-- `contracts/stage_quality_cycle_policy.json`
-- `contracts/owner_receipt_contract.json`
 - `contracts/runtime-program/current-program.json`
 - `docs/project.md`
 - `docs/status.md`
@@ -68,7 +65,7 @@ workspace inventory; input_path identifies grant materials, not execution
 scope. A proposed target_scope never grants source access.
 
 Product methods live in agent/knowledge/, indexed by the v2
-contracts/durable_knowledge_catalog.json. Owner/team policies, reusable grant
+agent/stages/manifest.json. Owner/team policies, reusable grant
 topic lessons and individual proposal decisions use separate owner, topic and
 project scopes. Their content_kind identifies mechanism, policy, state or
 decision independently of scope and storage. A current funding call can be a

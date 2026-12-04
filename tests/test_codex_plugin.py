@@ -96,7 +96,7 @@ def test_owner_dependency_contains_only_presence_callability_and_domain_authorit
 
     assert dependency == {
         "id": binding["provider_package_id"],
-        "version": ">=0.2.25 <0.3.0",
+        "version": ">=0.2.25 <1.0.0",
         "optional": False,
         "required_capabilities": binding["eligible_export_ids"],
         "required_module_ids": binding["eligible_module_ids"],

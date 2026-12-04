@@ -2,7 +2,7 @@
   "schema_version": "opl.package.v2",
   "identity": {
     "id": "mag",
-    "version": "0.4.8",
+    "version": "0.4.9",
     "intent": "agent",
     "name": {
       "zh-CN": "Med Auto Grant",
@@ -56,7 +56,7 @@
     "packages": [
       {
         "id": "mas-scholar-skills",
-        "version": ">=0.2.25 <0.3.0",
+        "version": ">=0.2.25 <1.0.0",
         "optional": false,
         "required_capabilities": [
           "medical-research-lit",
