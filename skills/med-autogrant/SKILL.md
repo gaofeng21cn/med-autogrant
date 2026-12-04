@@ -85,3 +85,9 @@ action-critical constraints before export or another consequential action.
 Propose lessons to their actual owner and scope, then use the shared accepted
 writeback route. Acceptance alone does not prove persistence, and a private
 project result is never automatically promoted into the product package.
+
+## Elastic Execution Tracks & Zero-Dependency Floor (v2.1)
+
+- **Express Proposal Draft (`express_proposal_draft`)**: For rapid Specific Aims / 立项依据 drafting or targeted section revision, run `specific_aims_and_structure` -> `proposal_authoring` -> `review_and_rebuttal` directly with `agent/knowledge/grant_golden_exemplars.md`.
+- **Full Grant Campaign (`full_grant_campaign`)**: Run all 6 stages from `call_and_candidate_intake` to `package_and_submit_ready`.
+- **Source-Agnostic Open Context**: Runs standalone with zero dependency on `opl-persona` or external vaults; absorbs plain workspace files (`*.md`, `*.pdf`, `*.bib`) and optional host snapshots whenever present, using local `[AUTHOR INPUT: ...]` markers for missing PI-specific facts.

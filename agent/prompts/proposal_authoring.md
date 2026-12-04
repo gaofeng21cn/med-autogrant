@@ -30,3 +30,9 @@ OPL applies the role-specific quality cycle declared for this Stage. Polishing i
 Return `proposal_draft_reviewable` with draft, section, claim/source, evidence-gap, and critique-target refs. Missing core source or format feasibility becomes quality debt or a no-output diagnostic and may route back. Use a typed blocker only for authority/safety, forbidden fabrication, unavailable executor, wrong-target identity/currentness, irreversible action, or explicit human decision. Do not infer quality from section counts, schema completion, or polished prose.
 
 Handoff the actual draft to `review_and_rebuttal` for independent review.
+
+## Elastic Open Context & Golden Calibration (v2.1)
+
+- **Zero Persona Lock-In (L0/L1/L2 Elastic Context)**: Probe user inputs, plain workspace files (`context/*.md`, CVs, prior proposals, `.bib`), and optional host `knowledge_snapshot_refs` non-blockingly. Never depend on `opl-persona` being installed. If PI publications, preliminary figures, or institutional animal/ethics numbers are absent, preserve full proposal momentum using minimal local `[AUTHOR INPUT: ...]` markers.
+- **Best-of-3 Hypothesis Spine & Golden Exemplars**: Read `agent/knowledge/grant_golden_exemplars.md`. Generate 3 candidate scientific-question framings internally (~200 tokens), select the most falsifiable and mechanistically tight framing, and eliminate empty grant clichés.
+- **Inline Citation & Consistency Micro-Check**: Before stage completion, cross-check Aim numbering, figure/preliminary-data callouts, budget/timeline alignment, and run `verify_citations.py` if available.
