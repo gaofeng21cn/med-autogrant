@@ -20,8 +20,12 @@ from med_autogrant._opl_helpers.app_contribution import (  # noqa: E402
 ensure_opl_client_path(_REPO_ROOT)
 
 try:
+    from opl_client import helpers as _opl_helpers  # noqa: E402
     from opl_client.helpers import read_stdin_json, write_json_stdout  # noqa: E402
+    action_response_envelope = getattr(_opl_helpers, "action_response_envelope", None)
 except ImportError:
+    action_response_envelope = None
+
     def read_stdin_json() -> dict[str, object]:
         raw = sys.stdin.read().strip()
         if not raw:

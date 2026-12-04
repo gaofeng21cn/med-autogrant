@@ -72,7 +72,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "producer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-research-lit"
       ]
     },
@@ -116,7 +116,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "producer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-research-lit",
         "medical-methodology-planner"
       ]
@@ -162,7 +162,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "producer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-methodology-planner",
         "medical-evidence-synthesis-and-claim-map"
       ]
@@ -209,7 +209,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "producer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-evidence-synthesis-and-claim-map",
         "medical-statistical-review"
       ]
@@ -256,7 +256,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "reviewer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-evidence-integrity-reviewer",
         "medical-reference-integrity-auditor",
         "medical-statistical-review"
@@ -309,7 +309,7 @@
         "agent/policies/grant-authority-policy.md"
       ],
       "role": "producer",
-      "scholar_skill_ids": [
+      "dependency_skill_ids": [
         "medical-reference-integrity-auditor"
       ]
     }

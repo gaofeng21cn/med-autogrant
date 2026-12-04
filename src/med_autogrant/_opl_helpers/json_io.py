@@ -1,4 +1,4 @@
-"""Generic fail-closed JSON object I/O for domain carriers."""
+"""Generic fail-closed JSON object I/O for domain carriers (delegating atomic writes to opl_client)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,14 @@ import os
 from pathlib import Path
 import tempfile
 from typing import Any
+
+from .app_contribution import ensure_opl_client_path
+
+ensure_opl_client_path()
+try:
+    from opl_client import atomic_write_bytes as _sdk_atomic_write_bytes
+except ImportError:
+    _sdk_atomic_write_bytes = None
 
 
 class JsonObjectReadError(RuntimeError):
@@ -42,7 +50,6 @@ IdentityProjector = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 
 def read_json_object(path: str | Path) -> dict[str, Any]:
     """Read one JSON object and distinguish I/O, syntax, and shape failures."""
-
     resolved = Path(path).expanduser()
     try:
         text = resolved.read_text(encoding="utf-8")
@@ -64,7 +71,6 @@ def guard_existing_json_identity(
     project_identity: IdentityProjector | None = None,
 ) -> None:
     """Allow absent output or an exact existing identity; reject every other shape."""
-
     resolved = Path(path).expanduser()
     if not resolved.exists():
         return
@@ -90,24 +96,26 @@ def write_json_object_atomic(
     ensure_ascii: bool = False,
     indent: int | None = 2,
 ) -> None:
-    """Publish complete JSON bytes through a same-directory atomic replace."""
-
+    """Publish complete JSON bytes through shared `opl_client` atomic replace."""
     if not isinstance(payload, Mapping):
         raise TypeError("payload must be a mapping")
     resolved = Path(path).expanduser()
+    serialized = (json.dumps(dict(payload), ensure_ascii=ensure_ascii, indent=indent) + "\n").encode("utf-8")
+    if _sdk_atomic_write_bytes is not None:
+        _sdk_atomic_write_bytes(resolved, serialized)
+        return
     resolved.parent.mkdir(parents=True, exist_ok=True)
     temporary_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
+            mode="wb",
             prefix=f".{resolved.name}.",
             suffix=".tmp",
             dir=resolved.parent,
             delete=False,
         ) as handle:
             temporary_path = Path(handle.name)
-            json.dump(dict(payload), handle, ensure_ascii=ensure_ascii, indent=indent)
+            handle.write(serialized)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, resolved)
