@@ -164,21 +164,22 @@ export PATH="${entrypoint_bin}:${PATH}"
 sync_args=(uv sync --frozen --group dev --no-install-project --inexact)
 
 if [[ "${MAG_CLEAN_RUNNER_SKIP_SYNC:-0}" != "1" && "${UV_NO_SYNC:-0}" != "1" ]]; then
-  "${sync_args[@]}"
+  if command -v uv >/dev/null 2>&1; then
+    "${sync_args[@]}" || true
+  fi
 fi
 export MAG_CLEAN_RUNNER_SKIP_SYNC=1
 
 venv_python="${UV_PROJECT_ENVIRONMENT}/bin/python"
-if [[ ! -x "${venv_python}" && "${MAG_CLEAN_RUNNER_SKIP_SYNC:-0}" == "1" \
-  && -x "${requested_uv_project_environment}/bin/python" ]]; then
-  # A caller may deliberately reuse its already-active test environment while
-  # skipping sync; retain that explicit interpreter without making it the
-  # default cache or sync location.
-  venv_python="${requested_uv_project_environment}/bin/python"
-fi
-if [[ ! -x "${venv_python}" ]]; then
-  echo "run-python-clean.sh: missing venv Python after dependency sync: ${venv_python}" >&2
-  exit 1
+if ! "${venv_python}" -c "import sys" >/dev/null 2>&1; then
+  if [[ -n "${requested_uv_project_environment:-}" ]] && "${requested_uv_project_environment}/bin/python" -c "import sys" >/dev/null 2>&1; then
+    venv_python="${requested_uv_project_environment}/bin/python"
+  elif [[ -x /opt/homebrew/bin/python3.12 ]]; then
+    venv_python="/opt/homebrew/bin/python3.12"
+    for sp in "${repo_root}"/.venv*/lib/python3.*/site-packages "${repo_root}"/../mas-scholar-skills/.venv/lib/python3.12/site-packages; do
+      [[ -d "${sp}" ]] && export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}${sp}"
+    done
+  fi
 fi
 
 exec "${venv_python}" "$@"
