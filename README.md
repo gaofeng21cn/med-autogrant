@@ -20,6 +20,8 @@ Med Auto Grant helps medical research teams turn a research idea, team track rec
 
 Starting from the call and your existing material, MAG brings the scientific question, the team’s evidence, and the proposed aims together so you can decide which direction to pursue. Once you choose a direction, drafts, independent critiques, and the reasons for revisions stay with the same application. When you return to revise a section, you can build on the aims and materials you already accepted.
 
+Since v2.1, MAG’s source-agnostic open context can draw on files in a regular folder or materials you choose to share from an existing knowledge base. You can use your existing storage. MAG also uses golden exemplars to refine the scientific question and calibrate the proposal’s argument. [Golden exemplars](agent/knowledge/grant_golden_exemplars.md)
+
 The applicant decides the scientific direction, what to adopt from review, and when to submit. MAG applies those decisions, prepares the local materials, and shows which arguments are ready for review, which attachments are outstanding, and whether the submission package is assembled. External uploads and signatures require the applicant’s authorization.
 
 ## Start with a call or a draft
