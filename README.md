@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-logo.png" />
-    <img src="assets/branding/medautogrant-logo.png" alt="Med Auto Grant logo" width="132" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-logo-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-logo.webp" />
+    <img src="assets/branding/medautogrant-logo.webp" alt="Med Auto Grant logo" width="132" decoding="async" />
   </picture>
 </p>
 
@@ -14,9 +14,9 @@ Med Auto Grant helps medical research teams turn a research idea, team track rec
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.png" />
-    <img src="assets/branding/medautogrant-overview-v3.png" alt="From a funding call and research idea to the submission package" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.webp" />
+    <img src="assets/branding/medautogrant-overview-v3.webp" alt="From a funding call and research idea to the submission package" width="100%" decoding="async" loading="lazy" />
   </picture>
 </p>
 

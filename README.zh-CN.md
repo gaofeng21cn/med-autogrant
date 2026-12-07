@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-logo.png" />
-    <img src="assets/branding/medautogrant-logo.png" alt="Med Auto Grant logo" width="132" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-logo-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-logo.webp" />
+    <img src="assets/branding/medautogrant-logo.webp" alt="Med Auto Grant logo" width="132" decoding="async" />
   </picture>
 </p>
 
@@ -14,9 +14,9 @@ Med Auto Grant 帮医学研究团队围绕一份基金指南，把研究构想�
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.png" />
-    <img src="assets/branding/medautogrant-overview-v3.png" alt="从申报指南与研究构想到提交包" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.webp" />
+    <img src="assets/branding/medautogrant-overview-v3.webp" alt="从申报指南与研究构想到提交包" width="100%" decoding="async" loading="lazy" />
   </picture>
 </p>
 
