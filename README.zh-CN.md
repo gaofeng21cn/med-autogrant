@@ -13,7 +13,11 @@
 Med Auto Grant 帮医学研究团队围绕一份基金指南，把研究构想、团队基础和预实验资料做成可以评审的申请书。
 
 <p align="center">
-  <img src="assets/branding/medautogrant-overview-v3.png" alt="从申报指南与研究构想到提交包" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.png" />
+    <img src="assets/branding/medautogrant-overview-v3.png" alt="从申报指南与研究构想到提交包" width="100%" />
+  </picture>
 </p>
 
 ## 围绕同一项申请反复打磨

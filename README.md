@@ -13,7 +13,11 @@
 Med Auto Grant helps medical research teams turn a research idea, team track record, and preliminary evidence into a reviewable application for one funding call.
 
 <p align="center">
-  <img src="assets/branding/medautogrant-overview-v3.png" alt="From a funding call and research idea to the submission package" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/medautogrant-overview-v3-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/medautogrant-overview-v3.png" />
+    <img src="assets/branding/medautogrant-overview-v3.png" alt="From a funding call and research idea to the submission package" width="100%" />
+  </picture>
 </p>
 
 ## Develop and review the same application
