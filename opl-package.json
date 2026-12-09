@@ -13,7 +13,7 @@
       "en-US": "Medical grant application planning, writing, review, and revision."
     },
     "description": {
-      "zh-CN": "Adds a Codex plugin entry for Med Auto Grant with its owner contracts and hosted runtime source.",
+      "zh-CN": "面向医学科研基金申报的全流程领域智能体，覆盖立项策略、研究目标凝练、标书撰写、评审打磨与提交前核查。",
       "en-US": "Adds a Codex plugin entry for Med Auto Grant with its owner contracts and hosted runtime source."
     },
     "publisher": "one-person-lab",
@@ -32,9 +32,9 @@
       "en-US": "Enter the current MAG grant workflow and continue the same funding-call authoring loop."
     },
     "default_prompts": [
-      "Inspect the current Med Auto Grant skill catalog for this workspace.",
-      "Open the current Med Auto Grant status for this grant workspace.",
-      "Continue the active Med Auto Grant user loop with the current funding call."
+      "梳理当前基金申报指南与研究基础，制定立项与资助竞争力策略。",
+      "查看当前基金工作区进度与已有材料，给出下一步撰写或修订建议。",
+      "对当前标书草稿进行立项依据、技术路线与评审风险综合审校。"
     ],
     "home_shortcuts": [
       {
