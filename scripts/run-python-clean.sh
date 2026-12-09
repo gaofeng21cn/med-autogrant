@@ -176,7 +176,7 @@ if ! "${venv_python}" -c "import sys" >/dev/null 2>&1; then
     venv_python="${requested_uv_project_environment}/bin/python"
   elif [[ -x /opt/homebrew/bin/python3.12 ]]; then
     venv_python="/opt/homebrew/bin/python3.12"
-    for sp in "${repo_root}"/.venv*/lib/python3.*/site-packages "${repo_root}"/../mas-scholar-skills/.venv/lib/python3.12/site-packages; do
+    for sp in "${repo_root}"/.venv*/lib/python3.*/site-packages "${repo_root}"/../med-scholar-skills/.venv/lib/python3.12/site-packages "${repo_root}"/../mas-scholar-skills/.venv/lib/python3.12/site-packages; do
       [[ -d "${sp}" ]] && export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}${sp}"
     done
   fi
