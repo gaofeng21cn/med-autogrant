@@ -145,15 +145,12 @@ def test_mag_package_manifest_declares_owner_home_presentation() -> None:
         "en-US": "Med Auto Grant",
     }
     assert identity["summary"] == {
-        "zh-CN": "医学基金申请规划、撰写、评审与修订。",
-        "en-US": "Medical grant application planning, writing, review, and revision.",
+        "zh-CN": "医学基金立项规划、标书撰写、模拟评审与打磨修订。",
+        "en-US": "Medical grant planning, proposal writing, mock review, and iterative revision.",
     }
     assert identity["routing_summary"] == {
-        "zh-CN": "医学基金申请规划、撰写、评审与修订。",
-        "en-US": (
-            "Enter the current MAG grant workflow and continue the same "
-            "funding-call authoring loop."
-        ),
+        "zh-CN": "梳理申报指南与立项策略，撰写、审校并打磨基金标书。",
+        "en-US": "Analyze funding calls, frame grant strategy, and draft, critique, and refine proposals.",
     }
     assert identity["home_shortcuts"] == [
         {
