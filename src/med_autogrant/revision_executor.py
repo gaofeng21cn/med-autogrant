@@ -84,6 +84,19 @@ def build_revision_execution_document(*, document: dict[str, Any]) -> dict[str, 
         "comparison_summary": comparison_summary,
     }
 
+    from med_autogrant.workspace_validation import validate_workspace_document
+
+    validation = validate_workspace_document(revised_workspace)
+    if not validation.ok:
+        first_issue = validation.errors[0]
+        raise WorkspaceStateError(
+            f"{first_issue.path}: {first_issue.message}",
+            errors=validation.errors,
+            grant_run_id=revised_workspace.get("grant_run_id"),
+            workspace_id=revised_workspace.get("workspace_id"),
+            lifecycle_stage=revised_workspace.get("lifecycle_stage"),
+        )
+
     return {
         "grant_run_id": revised_workspace["grant_run_id"],
         "workspace_id": revised_workspace["workspace_id"],

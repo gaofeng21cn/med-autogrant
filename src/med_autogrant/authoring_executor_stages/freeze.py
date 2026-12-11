@@ -35,10 +35,15 @@ def build_freeze_execution_document(
         raise WorkspaceStateError("freeze pass 需要 critique / revision / draft 上下文。")
     if active_critique.get("verdict") != "ready_for_submission":
         raise WorkspaceStateError("freeze pass 只允许从 verdict=ready_for_submission 的 workspace 进入。")
-    if active_revision_plan.get("execution_status") != "completed":
-        raise WorkspaceStateError("freeze pass 要求 active RevisionPlan.execution_status=completed。")
-    if active_draft.get("status") not in {"revised", "frozen"}:
-        raise WorkspaceStateError("freeze pass 要求激活草稿已处于 revised 或 frozen。")
+    is_pending_signoff_plan = (
+        active_revision_plan.get("execution_status") == "planned"
+        and active_draft.get("status") in {"draft", "revised"}
+    )
+    if not is_pending_signoff_plan:
+        if active_revision_plan.get("execution_status") != "completed":
+            raise WorkspaceStateError("freeze pass 要求 active RevisionPlan.execution_status=completed。")
+        if active_draft.get("status") not in {"revised", "frozen"}:
+            raise WorkspaceStateError("freeze pass 要求激活草稿已处于 revised 或 frozen。")
 
     next_workspace = deepcopy(document)
     next_workspace["metadata"] = _fresh_metadata(document)
@@ -51,9 +56,30 @@ def build_freeze_execution_document(
         "outline_frozen": True,
         "presubmission_frozen": True,
     }
+    sealed_version_label: str | None = None
+    if is_pending_signoff_plan:
+        pre_label = str(active_draft.get("version_label") or "v0.1").strip()
+        raw_post = active_revision_plan.get("post_revision_version_label")
+        post_label = (
+            str(raw_post).strip()
+            if isinstance(raw_post, str) and str(raw_post).strip() and str(raw_post).strip() != pre_label
+            else f"{pre_label}-frozen"
+        )
+        sealed_version_label = post_label
+        for plan in next_workspace.get("revision_plans", []):
+            if isinstance(plan, dict) and plan.get("revision_plan_id") == active_revision_plan["revision_plan_id"]:
+                plan["execution_status"] = "completed"
+                plan["pre_revision_version_label"] = pre_label
+                plan["post_revision_version_label"] = post_label
+                plan["comparison_summary"] = (
+                    f"Presubmission freeze sealed {pre_label} -> {post_label} "
+                    f"under {active_critique['critique_id']} (verdict=ready_for_submission)."
+                )
     for draft in next_workspace.get("application_drafts", []):
         if isinstance(draft, dict) and draft.get("draft_id") == active_draft["draft_id"]:
             draft["metadata"] = _fresh_metadata(document)
+            if sealed_version_label is not None:
+                draft["version_label"] = sealed_version_label
             draft["status"] = "frozen"
     next_workspace = _finalize_execution_workspace(next_workspace)
 

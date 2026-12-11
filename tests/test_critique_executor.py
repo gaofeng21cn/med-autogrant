@@ -207,3 +207,47 @@ class CritiqueExecutionDocumentTest(unittest.TestCase):
             "policy_id": "nih_r21_significance_innovation_v1",
         }
         return document
+
+    def test_revision_output_reenters_critique_and_freezes_on_ready_verdict(self) -> None:
+        from med_autogrant.authoring_executor import build_freeze_execution_document
+        from med_autogrant.critique_executor import build_critique_execution_document
+        from med_autogrant.revision_executor import build_revision_execution_document
+        from med_autogrant.workspace import WorkspaceStateError
+
+        with self.assertRaisesRegex(WorkspaceStateError, "execution_status=completed"):
+            build_critique_execution_document(
+                document=load_workspace_document(CRITIQUE_PACKET_PATH),
+                input_path=CRITIQUE_PACKET_PATH,
+                executor_runner=lambda _r, *, timeout_seconds: _codex_receipt(_closeout_packet(REREVIEW_PACKET_PATH)),
+            )
+
+        revised = build_revision_execution_document(document=load_workspace_document(CRITIQUE_PACKET_PATH))
+        self.assertEqual(revised["lifecycle_stage"], "critique")
+
+        ready_packet = _closeout_packet(REREVIEW_PACKET_PATH)
+        ready_packet["mentor_critique"]["verdict"] = "ready_for_submission"
+        ready_packet["mentor_critique"]["blocking_issues"] = []
+        ready_packet["revision_plan"]["items"] = []
+
+        rereviewed = build_critique_execution_document(
+            document=revised["revised_workspace"],
+            input_path=CRITIQUE_PACKET_PATH,
+            executor_runner=lambda _r, *, timeout_seconds: _codex_receipt(ready_packet),
+        )
+        self.assertEqual(rereviewed["critique_execution"]["reviewed_revision_plan_id"], "revision-v1")
+        self.assertEqual(rereviewed["critique_execution"]["verdict"], "ready_for_submission")
+        self.assertTrue(validate_workspace_document(rereviewed["critique_workspace"]).ok)
+
+        frozen = build_freeze_execution_document(document=rereviewed["critique_workspace"])
+        self.assertEqual(frozen["lifecycle_stage"], "frozen")
+        self.assertTrue(frozen["frozen_workspace"]["gates"]["presubmission_frozen"])
+        self.assertTrue(validate_workspace_document(frozen["frozen_workspace"]).ok)
+
+        first_ready = build_critique_execution_document(
+            document=load_workspace_document(DRAFTING_EXAMPLE_PATH),
+            input_path=DRAFTING_EXAMPLE_PATH,
+            executor_runner=lambda _r, *, timeout_seconds: _codex_receipt(ready_packet),
+        )
+        first_frozen = build_freeze_execution_document(document=first_ready["critique_workspace"])
+        self.assertEqual(first_frozen["lifecycle_stage"], "frozen")
+        self.assertTrue(validate_workspace_document(first_frozen["frozen_workspace"]).ok)

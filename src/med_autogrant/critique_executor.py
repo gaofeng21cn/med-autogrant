@@ -28,6 +28,11 @@ EXECUTABLE_REVISION_OPERATIONS = ("replace_draft_section", "replace_draft_sectio
 DEFAULT_CRITIQUE_EXECUTOR_KIND = "codex_cli"
 RETIRED_EXECUTOR_KINDS = ("hermes_agent",)
 SUPPORTED_CRITIQUE_EXECUTOR_KINDS = (DEFAULT_CRITIQUE_EXECUTOR_KIND,)
+CRITIQUE_ENTRY_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "drafting": ("initial_draft_review",),
+    "revision": ("post_revision_rereview",),
+    "critique": ("post_revision_rereview",),
+}
 
 def build_critique_execution_document(
     *,
@@ -126,21 +131,25 @@ def _resolve_critique_executor_kind(executor_kind: str | None) -> str:
     )
 
 
-def _build_critique_context(
-    *,
-    document: dict[str, Any],
-    state: Any,
-) -> dict[str, Any]:
+def _resolve_critique_entry_mode(*, document: dict[str, Any], state: Any) -> str:
     lifecycle_stage = str(document.get("lifecycle_stage") or "").strip()
-    if lifecycle_stage not in {"drafting", "revision"}:
+    if bool((document.get("gates") or {}).get("presubmission_frozen")):
         raise WorkspaceStateError(
-            f"execute-critique-pass 只允许从 drafting 或 revision 进入，当前为 {lifecycle_stage or 'unknown'}。",
+            "gates.presubmission_frozen=true 时 execute-critique-pass 必须 fail-closed。",
             errors=[],
             grant_run_id=document.get("grant_run_id"),
             workspace_id=document.get("workspace_id"),
             lifecycle_stage=document.get("lifecycle_stage"),
         )
-
+    allowed_modes = CRITIQUE_ENTRY_TRANSITIONS.get(lifecycle_stage)
+    if not allowed_modes:
+        raise WorkspaceStateError(
+            f"execute-critique-pass 只允许从 drafting 或已完成修订的 revision/critique 进入，当前为 {lifecycle_stage or 'unknown'}。",
+            errors=[],
+            grant_run_id=document.get("grant_run_id"),
+            workspace_id=document.get("workspace_id"),
+            lifecycle_stage=document.get("lifecycle_stage"),
+        )
     if state.selected_question is None or state.active_argument_chain is None or state.active_fit_mapping is None:
         raise WorkspaceStateError(
             "critique pass 缺少 question / argument / fit 上下文。",
@@ -157,31 +166,43 @@ def _build_critique_context(
             workspace_id=document.get("workspace_id"),
             lifecycle_stage=document.get("lifecycle_stage"),
         )
-    if lifecycle_stage == "revision":
-        if state.active_revision_plan is None or state.active_critique is None:
-            raise WorkspaceStateError(
-                "revision -> critique re-review 缺少 active revision / critique 上下文。",
-                errors=[],
-                grant_run_id=document.get("grant_run_id"),
-                workspace_id=document.get("workspace_id"),
-                lifecycle_stage=document.get("lifecycle_stage"),
-            )
-        if state.active_revision_plan.get("execution_status") != "completed":
-            raise WorkspaceStateError(
-                "revision -> critique re-review 要求当前 active RevisionPlan.execution_status=completed。",
-                errors=[],
-                grant_run_id=document.get("grant_run_id"),
-                workspace_id=document.get("workspace_id"),
-                lifecycle_stage=document.get("lifecycle_stage"),
-            )
-        if state.active_draft.get("status") != "revised":
-            raise WorkspaceStateError(
-                "revision -> critique re-review 要求当前 active draft.status=revised。",
-                errors=[],
-                grant_run_id=document.get("grant_run_id"),
-                workspace_id=document.get("workspace_id"),
-                lifecycle_stage=document.get("lifecycle_stage"),
-            )
+    if "initial_draft_review" in allowed_modes:
+        return "initial_draft_review"
+
+    if state.active_revision_plan is None or state.active_critique is None:
+        raise WorkspaceStateError(
+            "revision -> critique re-review 缺少 active revision / critique 上下文。",
+            errors=[],
+            grant_run_id=document.get("grant_run_id"),
+            workspace_id=document.get("workspace_id"),
+            lifecycle_stage=document.get("lifecycle_stage"),
+        )
+    if state.active_revision_plan.get("execution_status") != "completed":
+        raise WorkspaceStateError(
+            "revision -> critique re-review 要求当前 active RevisionPlan.execution_status=completed。",
+            errors=[],
+            grant_run_id=document.get("grant_run_id"),
+            workspace_id=document.get("workspace_id"),
+            lifecycle_stage=document.get("lifecycle_stage"),
+        )
+    if state.active_draft.get("status") != "revised":
+        raise WorkspaceStateError(
+            "revision -> critique re-review 要求当前 active draft.status=revised。",
+            errors=[],
+            grant_run_id=document.get("grant_run_id"),
+            workspace_id=document.get("workspace_id"),
+            lifecycle_stage=document.get("lifecycle_stage"),
+        )
+    return "post_revision_rereview"
+
+
+def _build_critique_context(
+    *,
+    document: dict[str, Any],
+    state: Any,
+) -> dict[str, Any]:
+    lifecycle_stage = str(document.get("lifecycle_stage") or "").strip()
+    entry_mode = _resolve_critique_entry_mode(document=document, state=state)
 
     existing_critique_ids = [
         item.get("critique_id")
@@ -202,6 +223,7 @@ def _build_critique_context(
     return {
         "document": document,
         "lifecycle_stage": lifecycle_stage,
+        "entry_mode": entry_mode,
         "grant_run_id": document["grant_run_id"],
         "workspace_id": document["workspace_id"],
         "draft_id": state.active_draft["draft_id"],
@@ -228,7 +250,7 @@ def _build_critique_prompt(*, context: dict[str, Any], input_path: str | Path) -
     critique_policy = resolve_critique_policy_from_document(_require_object(context, "document"))
     policy_lines = build_policy_prompt_lines(critique_policy)
     reviewed_revision_id = None
-    if isinstance(context["active_revision_plan"], dict) and context["lifecycle_stage"] == "revision":
+    if isinstance(context["active_revision_plan"], dict) and context.get("entry_mode") == "post_revision_rereview":
         reviewed_revision_id = context["active_revision_plan"]["revision_plan_id"]
 
     return "\n".join(
@@ -307,7 +329,7 @@ def _normalize_mentor_critique(
     critique["metadata"] = metadata
     critique["draft_id"] = critique_context["draft_id"]
     critique["current_scientific_question"] = critique_context["selected_question"]["core_question"]
-    if critique_context["lifecycle_stage"] == "revision":
+    if critique_context.get("entry_mode") == "post_revision_rereview":
         critique["reviewed_revision_plan_id"] = critique_context["active_revision_plan"]["revision_plan_id"]
     else:
         critique.pop("reviewed_revision_plan_id", None)
@@ -342,6 +364,47 @@ def _build_independent_review_evidence(
     )
 
 
+def _normalize_signoff_items(
+    *,
+    raw_items: Any,
+    critique_context: dict[str, Any],
+    critique: dict[str, Any],
+) -> list[dict[str, Any]]:
+    known_ids = set(critique_context["known_ids"])
+    normalized: list[dict[str, Any]] = []
+    if isinstance(raw_items, list):
+        for idx, item in enumerate(raw_items, start=1):
+            if not isinstance(item, dict):
+                continue
+            clean_item = {
+                "item_id": str(item.get("item_id") or f"{critique['critique_id']}-signoff-{idx}").strip(),
+                "priority": item.get("priority") if item.get("priority") in {"p0", "p1", "p2"} else "p2",
+                "action_type": str(item.get("action_type") or "verify_presubmission_freeze").strip(),
+                "target_ref": str(item.get("target_ref") or f"draft:{critique_context['draft_id']}").strip(),
+                "action": str(item.get("action") or "核验送审前冻结清单与证据回指完整性。").strip(),
+                "done_criteria": str(item.get("done_criteria") or "草稿与证据链完整且满足 ready_for_submission 冻结条件。").strip(),
+                "required_input_ids": [
+                    ref_id
+                    for ref_id in (item.get("required_input_ids") or [])
+                    if isinstance(ref_id, str) and ref_id in known_ids
+                ],
+            }
+            normalized.append(clean_item)
+    if not normalized:
+        normalized.append(
+            {
+                "item_id": f"{critique['critique_id']}-signoff-1",
+                "priority": "p2",
+                "action_type": "verify_presubmission_freeze",
+                "target_ref": f"draft:{critique_context['draft_id']}",
+                "action": "确认当前版本已满足送审前冻结条件，无需新增文本改写。",
+                "done_criteria": "进入 presubmission freeze 并锁定最终送审基线。",
+                "required_input_ids": [],
+            }
+        )
+    return normalized
+
+
 def _normalize_revision_plan(
     *,
     critique_context: dict[str, Any],
@@ -352,6 +415,32 @@ def _normalize_revision_plan(
     revision_plan["revision_plan_id"] = critique_context["next_revision_plan_id"]
     revision_plan["draft_id"] = critique_context["draft_id"]
     revision_plan["critique_id"] = critique["critique_id"]
+
+    if critique.get("verdict") == "ready_for_submission":
+        revision_plan["items"] = _normalize_signoff_items(
+            raw_items=revision_plan.get("items"),
+            critique_context=critique_context,
+            critique=critique,
+        )
+        revision_plan["execution_status"] = "planned"
+        revision_plan["pre_revision_version_label"] = critique_context["draft_version_label"]
+        post_label = revision_plan.get("post_revision_version_label")
+        if (
+            not isinstance(post_label, str)
+            or not post_label.strip()
+            or post_label == critique_context["draft_version_label"]
+        ):
+            revision_plan["post_revision_version_label"] = f"{critique_context['draft_version_label']}-frozen"
+        revision_plan.pop("comparison_summary", None)
+        _validate_schema_payload(
+            revision_plan,
+            schema_file="revision-plan.schema.json",
+            grant_run_id=critique_context["grant_run_id"],
+            workspace_id=critique_context["workspace_id"],
+            lifecycle_stage=critique_context["lifecycle_stage"],
+        )
+        return revision_plan
+
     revision_plan["execution_status"] = "planned"
     revision_plan["pre_revision_version_label"] = critique_context["draft_version_label"]
     revision_plan.pop("comparison_summary", None)
