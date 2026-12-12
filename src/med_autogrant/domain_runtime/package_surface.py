@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+import fcntl
+import json
+import os
 from pathlib import Path
-from typing import Any
+import shutil
+from typing import Any, Iterator
+import uuid
 
 from med_autogrant.artifact_bundle import build_artifact_bundle_document
 from med_autogrant.final_package import build_final_package_document
@@ -35,6 +41,118 @@ from med_autogrant.domain_runtime.io import (
     _write_submission_ready_package_output,
 )
 from med_autogrant.domain_runtime.shared import SUBMISSION_READY_PACKAGE_SCHEMA_FILE
+from med_autogrant.workspace_types import WorkspaceFileError, WorkspaceStateError
+
+
+def _sync_directory(directory: Path) -> None:
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _recover_delivery(pending: Path, targets: tuple[Path, ...]) -> None:
+    if not pending.is_dir():
+        return
+    # Only undo files actually promoted by this writer. Keep concurrent replacements.
+    for dest in targets:
+        candidate = pending / ("new-" + dest.name)
+        if not dest.exists() or not candidate.samefile(dest):
+            continue
+        old = pending / ("old-" + dest.name)
+        if old.exists():
+            os.replace(old, dest)
+        else:
+            dest.unlink()
+    _sync_directory(targets[0].parent)
+    _finish_delivery(pending)
+
+
+def _finish_delivery(pending: Path) -> None:
+    done = pending.with_name(f"{pending.name}.done-{uuid.uuid4().hex}")
+    os.rename(pending, done)
+    _sync_directory(done.parent)
+    shutil.rmtree(done, ignore_errors=True)
+
+
+def _publish_delivery(pending: Path, pairs: dict[Path, Path]) -> None:
+    # Prepare hard links before exposing the recoverable phase under the writer lock.
+    scratch = pending.with_name(f"{pending.name}.preparing-{uuid.uuid4().hex}")
+    scratch.mkdir(mode=0o700)
+    try:
+        for dest, staged in pairs.items():
+            with staged.open("rb") as handle:
+                os.fsync(handle.fileno())
+            os.link(staged, scratch / ("new-" + dest.name))
+            if dest.exists():
+                os.link(dest, scratch / ("old-" + dest.name))
+        _sync_directory(scratch)
+        os.rename(scratch, pending)
+        _sync_directory(pending.parent)
+        try:
+            for dest, staged in pairs.items():
+                os.replace(staged, dest)
+            _sync_directory(next(iter(pairs)).parent)
+            for dest in pairs:
+                if not dest.samefile(pending / ("new-" + dest.name)):
+                    raise OSError(f"Delivery changed while publishing {dest}")
+        except BaseException:
+            _recover_delivery(pending, tuple(pairs))
+            raise
+        _finish_delivery(pending)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+@contextmanager
+def _exclusive_package_dir_lock(output_dir: Path) -> Iterator[None]:
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = output_dir.parent / f".{output_dir.name}.package.lock"
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _verify_staged_package_identity(
+    staged_files: dict[str, Path],
+    *,
+    grant_run_id: str,
+    workspace_id: str,
+    draft_id: str,
+    program_id: str,
+    lifecycle_stage: str,
+) -> None:
+    for label, staged_path in staged_files.items():
+        payload = json.loads(staged_path.read_text(encoding="utf-8"))
+        exec_id = payload.get("execution_identity") if isinstance(payload.get("execution_identity"), dict) else {}
+        obs_run = payload.get("grant_run_id", exec_id.get("grant_run_id"))
+        obs_ws = payload.get("workspace_id", exec_id.get("workspace_id"))
+        obs_draft = payload.get("draft_id", exec_id.get("draft_id"))
+        if (obs_run, obs_ws, obs_draft) != (grant_run_id, workspace_id, draft_id):
+            raise WorkspaceStateError(
+                f"staged {label} identity 不一致: {(obs_run, obs_ws, obs_draft)} != {(grant_run_id, workspace_id, draft_id)}",
+                errors=[],
+                grant_run_id=grant_run_id,
+                workspace_id=workspace_id,
+                lifecycle_stage=lifecycle_stage,
+            )
+        if label in {"hosted_contract_bundle", "submission_ready_package"}:
+            obs_prog = payload.get("program_id", exec_id.get("program_id"))
+            if obs_prog != program_id:
+                raise WorkspaceStateError(
+                    f"staged {label} program_id 不一致: {obs_prog} != {program_id}",
+                    errors=[],
+                    grant_run_id=grant_run_id,
+                    workspace_id=workspace_id,
+                    lifecycle_stage=lifecycle_stage,
+                )
 
 
 def _build_hosted_contract_bundle(final_package: dict[str, Any]) -> tuple[dict[str, Any], str]:
@@ -167,40 +285,79 @@ def build_submission_ready_package(
     final_package_path = resolved_output_dir / "final-package.json"
     hosted_contract_bundle_path = resolved_output_dir / "hosted-contract-bundle.json"
     submission_ready_package_path = resolved_output_dir / "submission-ready-package.json"
+    target_paths = {
+        "artifact_bundle": artifact_bundle_path,
+        "final_package": final_package_path,
+        "hosted_contract_bundle": hosted_contract_bundle_path,
+        "submission_ready_package": submission_ready_package_path,
+    }
 
-    _guard_artifact_bundle_output_identity(
-        artifact_bundle_path,
-        grant_run_id=artifact_bundle["grant_run_id"],
-        workspace_id=artifact_bundle["workspace_id"],
-        draft_id=artifact_bundle["draft_id"],
-        lifecycle_stage=artifact_bundle["lifecycle_stage"],
-    )
-    _guard_final_package_output_identity(
-        final_package_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        lifecycle_stage=final_package["lifecycle_stage"],
-    )
-    _guard_hosted_contract_output_identity(
-        hosted_contract_bundle_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        program_id=program_id,
-    )
-    _guard_submission_ready_package_output_identity(
-        submission_ready_package_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        program_id=program_id,
-    )
+    with _exclusive_package_dir_lock(resolved_output_dir):
+        pending = resolved_output_dir.with_name(f".{resolved_output_dir.name}.pending")
+        _recover_delivery(pending, tuple(target_paths.values()))
+        _guard_artifact_bundle_output_identity(
+            artifact_bundle_path,
+            grant_run_id=artifact_bundle["grant_run_id"],
+            workspace_id=artifact_bundle["workspace_id"],
+            draft_id=artifact_bundle["draft_id"],
+            lifecycle_stage=artifact_bundle["lifecycle_stage"],
+        )
+        _guard_final_package_output_identity(
+            final_package_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _guard_hosted_contract_output_identity(
+            hosted_contract_bundle_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            program_id=program_id,
+        )
+        _guard_submission_ready_package_output_identity(
+            submission_ready_package_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            program_id=program_id,
+        )
 
-    _write_artifact_bundle_output(artifact_bundle_path, artifact_bundle)
-    _write_final_package_output(final_package_path, final_package)
-    _write_hosted_contract_bundle_output(hosted_contract_bundle_path, hosted_contract_bundle)
-    _write_submission_ready_package_output(submission_ready_package_path, submission_ready_package)
+        staging_dir = resolved_output_dir.parent / (
+            f".{resolved_output_dir.name}.staging-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+        )
+        staging_dir.mkdir(parents=True, exist_ok=False)
+        try:
+            staged_paths = {
+                key: staging_dir / dest.name for key, dest in target_paths.items()
+            }
+            _write_artifact_bundle_output(staged_paths["artifact_bundle"], artifact_bundle)
+            _write_final_package_output(staged_paths["final_package"], final_package)
+            _write_hosted_contract_bundle_output(staged_paths["hosted_contract_bundle"], hosted_contract_bundle)
+            _write_submission_ready_package_output(staged_paths["submission_ready_package"], submission_ready_package)
+
+            _verify_staged_package_identity(
+                staged_paths,
+                grant_run_id=final_package["grant_run_id"],
+                workspace_id=final_package["workspace_id"],
+                draft_id=final_package["draft_id"],
+                program_id=program_id,
+                lifecycle_stage=final_package["lifecycle_stage"],
+            )
+
+            if not resolved_output_dir.exists():
+                _sync_directory(staging_dir)
+                os.replace(staging_dir, resolved_output_dir)
+                _sync_directory(resolved_output_dir.parent)
+            else:
+                try:
+                    _publish_delivery(pending, {dest: staged_paths[key] for key, dest in target_paths.items()})
+                except OSError as exc:
+                    raise WorkspaceFileError(f"提交申请材料失败 {resolved_output_dir}") from exc
+        finally:
+            if staging_dir.exists():
+                shutil.rmtree(staging_dir, ignore_errors=True)
     return {
         "ok": True,
         "status": (

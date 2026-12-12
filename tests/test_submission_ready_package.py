@@ -195,6 +195,162 @@ class SubmissionReadyPackageTest(unittest.TestCase):
                 }
             )
 
+    def test_recover_interrupted_promotion(self) -> None:
+        import subprocess
+        import sys
+        from med_autogrant.domain_runtime import package_surface as delivery
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pending = root / ".delivery.pending"
+            targets = [root / name for name in ["a.json", "b.json", "c.json", "d.json"]]
+            for dest in targets:
+                dest.write_text("previous", encoding="utf8")
+            child = subprocess.run([sys.executable, "-c", """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from med_autogrant.domain_runtime import package_surface as delivery
+pending = Path(sys.argv[2])
+pairs = {}
+for name in sys.argv[3:]:
+    target = Path(name)
+    staged = target.with_suffix(".staged")
+    staged.write_text("next", encoding="utf8")
+    pairs[target] = staged
+replace = os.replace
+def stop_after_first(src, dest):
+    replace(src, dest)
+    os._exit(73)
+os.replace = stop_after_first
+delivery._publish_delivery(pending, pairs)
+""", str(Path(delivery.__file__).resolve().parents[2]), str(pending), *map(str, targets)])
+            self.assertEqual(child.returncode, 73)
+            self.assertEqual(targets[0].read_text(), "next")
+            delivery._recover_delivery(pending, tuple(targets))
+            delivery._recover_delivery(pending, tuple(targets))
+            self.assertTrue(all(dest.read_text() == "previous" for dest in targets))
+
+    def test_mid_commit_interruption_rolls_back_all_four_files_without_version_mix(self) -> None:
+        import os as _os
+        from unittest import mock
+        from med_autogrant.domain_runtime.substrate import MagDomainRuntime
+        from med_autogrant.workspace_types import WorkspaceFileError
+
+        runtime = MagDomainRuntime()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            ws_v1 = self._complete_workspace(tmp_root, include_export_verdict=True)
+            output_dir = tmp_root / "submission-ready"
+            runtime.build_submission_ready_package(input_path=ws_v1, output_dir=output_dir)
+
+            expected_files = [
+                output_dir / "artifact-bundle.json",
+                output_dir / "final-package.json",
+                output_dir / "hosted-contract-bundle.json",
+                output_dir / "submission-ready-package.json",
+            ]
+            v1_snapshot = {p: p.read_bytes() for p in expected_files}
+
+            ws_v2_data = json.loads(ws_v1.read_text(encoding="utf-8"))
+            for section in ws_v2_data["application_drafts"][-1]["sections"]:
+                if section["section_key"] == "plan":
+                    section["text"] = "V2 修订版研究方案：新增空间转录组与配体阻断验证。"
+            ws_v2 = tmp_root / "complete-v2.json"
+            ws_v2.write_text(json.dumps(ws_v2_data, ensure_ascii=False), encoding="utf-8")
+
+            real_replace = _os.replace
+            resolved_out = output_dir.resolve()
+            target_names = {p.name for p in expected_files}
+            promoted_count = 0
+
+            def flaky_replace(src: str | Path, dst: str | Path) -> None:
+                nonlocal promoted_count
+                dst_path = Path(dst).resolve()
+                if dst_path.parent == resolved_out and dst_path.name in target_names and Path(src).name == dst_path.name:
+                    promoted_count += 1
+                    if promoted_count == 3:
+                        raise OSError("simulated power loss on 3rd package file promotion")
+                real_replace(src, dst)
+
+            with mock.patch("med_autogrant.domain_runtime.package_surface.os.replace", side_effect=flaky_replace):
+                with self.assertRaises(WorkspaceFileError):
+                    runtime.build_submission_ready_package(input_path=ws_v2, output_dir=output_dir)
+
+            self.assertEqual(promoted_count, 3)
+            for file_path, prior_bytes in v1_snapshot.items():
+                self.assertEqual(file_path.read_bytes(), prior_bytes)
+                self.assertNotIn("V2 修订版研究方案", file_path.read_text(encoding="utf-8"))
+            leftover_staging = list(tmp_root.resolve().glob(".submission-ready.staging-*"))
+            self.assertEqual(leftover_staging, [])
+
+    def test_concurrent_package_builds_serialize_cleanly_without_mixed_files(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from med_autogrant.domain_runtime.substrate import MagDomainRuntime
+
+        runtime = MagDomainRuntime()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            base_ws = json.loads(self._complete_workspace(tmp_root, include_export_verdict=True).read_text(encoding="utf-8"))
+            output_dir = tmp_root / "submission-ready"
+
+            variants: list[tuple[str, Path]] = []
+            for idx in range(6):
+                marker = f"CONCURRENT-MARKER-{idx:02d}"
+                doc = deepcopy(base_ws)
+                for section in doc["application_drafts"][-1]["sections"]:
+                    if section["section_key"] == "plan":
+                        section["text"] = f"{marker}：完成通讯轴筛选与阻断验证。"
+                ws_path = tmp_root / f"ws-concurrent-{idx}.json"
+                ws_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+                variants.append((marker, ws_path))
+
+            def worker(ws_path: Path) -> None:
+                runtime.build_submission_ready_package(input_path=ws_path, output_dir=output_dir)
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = [pool.submit(worker, ws_path) for _, ws_path in variants]
+                for fut in futures:
+                    fut.result()
+
+            artifact_text = (output_dir / "artifact-bundle.json").read_text(encoding="utf-8")
+            final_text = (output_dir / "final-package.json").read_text(encoding="utf-8")
+            sub_text = (output_dir / "submission-ready-package.json").read_text(encoding="utf-8")
+            hosted_pkg = json.loads((output_dir / "hosted-contract-bundle.json").read_text(encoding="utf-8"))
+
+            final_markers = [m for m, _ in variants if m in final_text]
+            sub_markers = [m for m, _ in variants if m in sub_text]
+            artifact_markers = [m for m, _ in variants if m in artifact_text]
+            self.assertEqual(len(final_markers), 1)
+            self.assertEqual(final_markers, sub_markers)
+            if artifact_markers:
+                self.assertEqual(artifact_markers, final_markers)
+            self.assertEqual(hosted_pkg["bundle_kind"], "hosted_contract_bundle")
+            self.assertEqual(list(tmp_root.resolve().glob(".submission-ready.staging-*")), [])
+
+    def test_wrong_draft_identity_refuses_overwrite_without_touching_existing_package(self) -> None:
+        from med_autogrant.domain_runtime.substrate import MagDomainRuntime
+        from med_autogrant.workspace_types import WorkspaceStateError
+
+        runtime = MagDomainRuntime()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            ws_v1 = self._complete_workspace(tmp_root, include_export_verdict=True)
+            output_dir = tmp_root / "submission-ready"
+            runtime.build_submission_ready_package(input_path=ws_v1, output_dir=output_dir)
+            before = {p.name: p.read_bytes() for p in sorted(output_dir.glob("*.json"))}
+
+            ws_other_data = json.loads(ws_v1.read_text(encoding="utf-8"))
+            ws_other_data["grant_run_id"] = "nsfc-other-run-999"
+            ws_other = tmp_root / "other-run.json"
+            ws_other.write_text(json.dumps(ws_other_data, ensure_ascii=False), encoding="utf-8")
+
+            with self.assertRaises(WorkspaceStateError):
+                runtime.build_submission_ready_package(input_path=ws_other, output_dir=output_dir)
+
+            after = {p.name: p.read_bytes() for p in sorted(output_dir.glob("*.json"))}
+            self.assertEqual(before, after)
+
     @staticmethod
     def _workspace_with_export_verdict(tmp_root: Path) -> Path:
         workspace = deepcopy(json.loads(FROZEN.read_text(encoding="utf-8")))
