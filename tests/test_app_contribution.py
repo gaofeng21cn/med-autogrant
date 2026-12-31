@@ -180,127 +180,45 @@ def write_json_stdout(payload):
     item = route_payload['data']['items'][0]
     assert item['workspace_id'] == 'nsfc-demo-001'
 
-    quality_res = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'read',
-            'package_id': 'mag',
-            'ref': 'mag.workspace.v1#quality',
-            'input': {},
-        }),
-        text=True,
-        capture_output=True,
-        env=env,
-        check=True,
-    )
-    assert json.loads(quality_res.stdout)['state'] == 'ready'
+    import importlib.util, io
+    from contextlib import redirect_stdout
+    _rt_spec = importlib.util.spec_from_file_location('_mag_rt_contrib', ROOT / 'runtime/app_contribution.py')
+    _rt_mod = importlib.util.module_from_spec(_rt_spec)
+    _rt_spec.loader.exec_module(_rt_mod)
+
+    def _invoke_inproc(payload_obj: dict, env_override: dict) -> tuple[int, dict]:
+        buf_out = io.StringIO()
+        with patch.dict(os.environ, env_override, clear=True), patch.object(sys, 'argv', ['runtime/app_contribution.py']), patch.object(sys, 'stdin', io.StringIO(json.dumps(payload_obj))), redirect_stdout(buf_out):
+            try:
+                rc = _rt_mod.main()
+                rc = 0 if rc is None else int(rc)
+            except SystemExit as exc:
+                rc = int(exc.code or 0)
+        return rc, json.loads(buf_out.getvalue())
+
+    q_rc, q_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'read', 'package_id': 'mag', 'ref': 'mag.workspace.v1#quality', 'input': {}}, env)
+    assert q_rc == 0 and q_json['state'] == 'ready'
 
     note_payload = {**item['actions'][0]['input'], 'request_id': 'v2-envelope-note', 'note': '来自 v2 envelope 的审阅意见'}
-    exec_res = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'execute',
-            'package_id': 'mag',
-            'action_id': NOTE_ACTION,
-            'payload': note_payload,
-            'dry_run': False,
-        }),
-        text=True,
-        capture_output=True,
-        env=env,
-        check=True,
-    )
-    exec_json = json.loads(exec_res.stdout)
+    e_rc, exec_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'execute', 'package_id': 'mag', 'action_id': NOTE_ACTION, 'payload': note_payload, 'dry_run': False}, env)
+    assert e_rc == 0
     assert exec_json['schema_version'] == 'opl-package-app-contribution-response.v1'
-    assert exec_json['ok'] is True
-    assert exec_json['state'] == 'ready'
+    assert exec_json['ok'] is True and exec_json['state'] == 'ready'
     assert exec_json['result']['status'] == 'recorded'
     assert exec_json['result']['review_note']['note'] == '来自 v2 envelope 的审阅意见'
 
     no_ws_env = {k: v for k, v in env.items() if k != 'OPL_PROFILE_WORKSPACE'}
-    err_exec = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'execute',
-            'package_id': 'mag',
-            'action_id': NOTE_ACTION,
-            'payload': note_payload,
-            'dry_run': False,
-        }),
-        text=True,
-        capture_output=True,
-        env=no_ws_env,
-        check=False,
-    )
-    assert err_exec.returncode == 2
-    err_json = json.loads(err_exec.stdout)
-    assert err_json['ok'] is False
-    assert err_json['operation'] == 'execute'
-    assert err_json['ref'] == NOTE_ACTION
+    err_rc, err_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'execute', 'package_id': 'mag', 'action_id': NOTE_ACTION, 'payload': note_payload, 'dry_run': False}, no_ws_env)
+    assert err_rc == 2 and err_json['ok'] is False and err_json['operation'] == 'execute' and err_json['ref'] == NOTE_ACTION
 
-    bad_action = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'execute',
-            'package_id': 'mag',
-            'action_id': 'mag.workspace.v1#evil',
-            'payload': note_payload,
-            'dry_run': False,
-        }),
-        text=True,
-        capture_output=True,
-        env=env,
-        check=False,
-    )
-    assert bad_action.returncode == 2
-    bad_action_json = json.loads(bad_action.stdout)
-    assert bad_action_json['ok'] is False
-    assert bad_action_json['operation'] == 'execute'
-    assert bad_action_json['ref'] == 'mag.workspace.v1#evil'
+    ba_rc, bad_action_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'execute', 'package_id': 'mag', 'action_id': 'mag.workspace.v1#evil', 'payload': note_payload, 'dry_run': False}, env)
+    assert ba_rc == 2 and bad_action_json['ok'] is False and bad_action_json['ref'] == 'mag.workspace.v1#evil'
 
-    bad_req_id = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'execute',
-            'package_id': 'mag',
-            'action_id': NOTE_ACTION,
-            'payload': {**note_payload, 'request_id': '../escape'},
-            'dry_run': False,
-        }),
-        text=True,
-        capture_output=True,
-        env=env,
-        check=False,
-    )
-    assert bad_req_id.returncode == 2
-    assert json.loads(bad_req_id.stdout)['ok'] is False
+    br_rc, br_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'execute', 'package_id': 'mag', 'action_id': NOTE_ACTION, 'payload': {**note_payload, 'request_id': '../escape'}, 'dry_run': False}, env)
+    assert br_rc == 2 and br_json['ok'] is False
 
-    bad_read = subprocess.run(
-        [sys.executable, 'runtime/app_contribution.py'],
-        cwd=ROOT,
-        input=json.dumps({
-            'schema_version': 'opl-package-app-contribution-request.v1',
-            'operation': 'read',
-            'package_id': 'mag',
-            'ref': 'mag.workspace.v1#unknown',
-            'input': {},
-        }),
-        text=True,
-        capture_output=True,
-        env=env,
-        check=True,
-    )
-    assert json.loads(bad_read.stdout)['state'] == 'unavailable'
+    unk_rc, unk_json = _invoke_inproc({'schema_version': 'opl-package-app-contribution-request.v1', 'operation': 'read', 'package_id': 'mag', 'ref': 'mag.workspace.v1#unknown', 'input': {}}, env)
+    assert unk_rc == 0 and unk_json['state'] == 'unavailable'
 
 
 def test_isolated_stdlib_fallback_without_opl_client_or_sibling_worktree(workspace: Path, tmp_path: Path) -> None:

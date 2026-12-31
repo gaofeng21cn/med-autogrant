@@ -22,6 +22,7 @@ medautogrant = "med_autogrant.cli:entrypoint"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = [".*", ".worktrees", "node_modules", "dist", "build", ".venv"]
 cache_dir = "/tmp/med-autogrant-pytest-cache"
 markers = [
   "meta: repo-tracked program control and repository hygiene checks",
