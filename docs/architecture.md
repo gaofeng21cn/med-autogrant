@@ -20,14 +20,14 @@ User -> primary Skill / OPL-generated action
 | `runtime/` | runtime-facing descriptor/declaration 与 `app_contribution.py` 宿主桥入口；不保存运行输出或执行通用 scheduler |
 | `skills/` | `opl-package.json` v2 声明的 Skill 目录（`skills/med-autogrant/SKILL.md`），由 `carriers/codex-sync` 在安装/链接期零拷贝符号链接投影至 Codex App |
 
-[pack compiler input](../contracts/pack_compiler_input.json) 与 [source closure audit](../contracts/source_closure_audit.json) 声明实际 pack/source 分类。Framework 从 Stage manifest 和 action catalog 生成入口和 read model；MAG 不保存第二份 generated stage control plane。
+[pack compiler input](../opl-package.json) 与 [source closure audit](../opl-package.json) 声明实际 pack/source 分类。Framework 从 Stage manifest 和 action catalog 生成入口和 read model；MAG 不保存第二份 generated stage control plane。
 
 ## Package、Carrier 与 Executor
 
 MAG owner 定义 Package identity、permissions、dependency intent、grant task 和 declarative views。根目录唯一清单 [opl-package.json](../opl-package.json)（`opl.package.v2`）声明 `identity`、`provides`、`ui.declarative`、`distribution` 与 `host_hints.codex`；构建期通过 `opl pack build` 生成不可变 `opl-release.lock.json`（不入 Git），安装字节、完整 runtime health 与 publication currentness 由 `opld` / `OPL Pack` 实际回读。
 
 - **Primary Skill 与根 Skill 单源边界**：`agent/primary_skill/SKILL.md` 是 `contracts/capability_map.json` 声明的 canonical source；`skills/med-autogrant/SKILL.md` 是满足 OPL Pack 与 Codex App 安装发现所需的实体投影副本（`carrier_role=transport_install_detail_not_agent_membership_or_status`、`authority=false`），不构成第二套业务真相、agent membership 权威或 readiness 证据。
-- **单源布局与零镜像投影**：仓库根目录 `agent/`、`contracts/`、`schemas/`、`runtime/`、`skills/`、`src/med_autogrant/`、`docs/` 是唯一受控源；仓内不保留 `plugins/` 源码镜像、`.codex-plugin/` 或 `.agents/` 本地 marketplace。安装或 `opl pack link` 时由 OPL Pack `carriers/codex-sync` 自动符号链接投影到 Codex App 并通过 `plugin/list` 回读；`tests/test_repository_hygiene.py` 守护零受控镜像残留。[pack doctor](../contracts/pack_doctor.json) 声明该包的本机环境依赖前置检查。
+- **单源布局与零镜像投影**：仓库根目录 `agent/`、`contracts/`、`schemas/`、`runtime/`、`skills/`、`src/med_autogrant/`、`docs/` 是唯一受控源；仓内不保留 `plugins/` 源码镜像、`.codex-plugin/` 或 `.agents/` 本地 marketplace。安装或 `opl pack link` 时由 OPL Pack `carriers/codex-sync` 自动符号链接投影到 Codex App 并通过 `plugin/list` 回读；`tests/test_repository_hygiene.py` 守护零受控镜像残留。[pack doctor](../opl-package.json) 声明该包的本机环境依赖前置检查。
 
 `mas-scholar-skills` 是 required dependency。普通组合按 identity presence/callability 判断；缺失只阻断 MAG。manifest 仍携带 `version_requirement` 与 `capability_abi` 等 provider 描述字段，其存在不是跨包版本求解或已安装状态的证明。具体调用要求由 [Scholar binding](../contracts/scholar_skill_binding_contract.json) 持有。
 
@@ -37,7 +37,7 @@ Framework 聚合 `opl pack install|update|uninstall mag` 动作和 carrier readb
 
 ## 调用与执行
 
-[domain descriptor](../contracts/domain_descriptor.json) 声明 workspace locator/topology、runtime identity/registration、progress alias 和 routing signal。Hosted actions 来自 closed [action catalog](../contracts/action_catalog.json) 的 `stage_binding` 与 exact input schemas；用户面详见[产品入口](./product.md)。
+[domain descriptor](../opl-package.json) 声明 workspace locator/topology、runtime identity/registration、progress alias 和 routing signal。Hosted actions 来自 closed [action catalog](../opl-package.json) 的 `stage_binding` 与 exact input schemas；用户面详见[产品入口](./product.md)。
 
 Hosted action 同时要求正式 `workspace_root` 与 `project_id`；Framework 通过 `workspace_index.json#/projects` 解析项目根，绑定该项目可用的知识来源。`input_path` 仍是申请材料输入，不替代工作区或项目身份。知识提案的 `target_scope` 表示建议归属；它不能改变本次执行绑定或授予额外来源权限。
 
@@ -47,7 +47,7 @@ MAG 只构造 grant prompt/domain payload 并解析 typed closeout。executor re
 
 ## 领域 Authority
 
-[pack compiler input](../contracts/pack_compiler_input.json) 定义 fundability、quality、export、package、memory accept/reject、owner receipt 与 grant-native helper 七项 authority。它们在 handler export 与审计合同间必须一致。OPL 提供运输、索引、恢复、来源快照与已授权写回的机械能力；正文语义接受、MAG owner receipt 和领域 verdict 仍由相应 owner 负责。
+[pack compiler input](../opl-package.json) 定义 fundability、quality、export、package、memory accept/reject、owner receipt 与 grant-native helper 七项 authority。它们在 handler export 与审计合同间必须一致。OPL 提供运输、索引、恢复、来源快照与已授权写回的机械能力；正文语义接受、MAG owner receipt 和领域 verdict 仍由相应 owner 负责。
 
 Decisive Codex Attempt 选择语义 route；OPL StageRun controller 校验角色、shape、evidence 与 declared target 后物化 transition。`ai_route_policy` 是声明式 route context，不是额外 authority。默认联合 authoring 与原子 route-back 见 [authoring](./specs/authoring.md)；独立评审和质量债见[质量边界](./specs/quality.md)。
 
