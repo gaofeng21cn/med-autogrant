@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import fcntl
 import json
+import os
+from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Iterator, Literal
 
 from jsonschema import Draft202012Validator, FormatChecker
 from med_autogrant._opl_helpers.json_io import (
@@ -503,6 +506,59 @@ def _write_json_output(output_path: Path, payload: dict[str, Any], *, label: str
         write_json_object_atomic(output_path, payload, ensure_ascii=False, indent=2)
     except OSError as exc:
         raise WorkspaceFileError(f"写入 {label} 失败: {output_path}") from exc
+
+
+PACKAGE_BUNDLE_FILENAMES = (
+    "artifact-bundle.json",
+    "final-package.json",
+    "hosted-contract-bundle.json",
+    "submission-ready-package.json",
+)
+
+
+@contextmanager
+def _exclusive_package_dir_lock(output_dir: Path) -> Iterator[None]:
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = output_dir.parent / f".{output_dir.name}.package.lock"
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _recover_pending_package_dir(output_dir: Path) -> None:
+    pending = output_dir.with_name(f".{output_dir.name}.pending")
+    if not pending.is_dir():
+        return
+    from med_autogrant.domain_runtime.package_surface import _recover_delivery
+
+    _recover_delivery(pending, tuple(output_dir / name for name in PACKAGE_BUNDLE_FILENAMES))
+
+
+def _guard_not_partial_bundle_member(
+    output_path: Path,
+    *,
+    label: str,
+    grant_run_id: str | None = None,
+    workspace_id: str | None = None,
+    lifecycle_stage: str | None = None,
+) -> None:
+    if (
+        output_path.name in PACKAGE_BUNDLE_FILENAMES[:-1]
+        and (output_path.parent / "submission-ready-package.json").exists()
+    ):
+        raise WorkspaceStateError(
+            f"拒绝单独覆写已发布 submission-ready 包目录中的 {label}: {output_path}；请使用 build-submission-ready-package 原子更新。",
+            errors=[],
+            grant_run_id=grant_run_id,
+            workspace_id=workspace_id,
+            lifecycle_stage=lifecycle_stage,
+        )
 
 
 def _load_json_object(input_path: str | Path, *, context: str) -> dict[str, Any]:

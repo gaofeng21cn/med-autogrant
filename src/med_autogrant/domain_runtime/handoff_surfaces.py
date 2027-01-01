@@ -18,9 +18,12 @@ from med_autogrant.revision_executor import build_revision_execution_document
 from med_autogrant.workspace_types import WorkspaceStateError
 
 from med_autogrant.domain_runtime.io import (
+    _exclusive_package_dir_lock,
     _guard_artifact_bundle_output_identity,
     _guard_critique_output_identity,
+    _guard_not_partial_bundle_member,
     _guard_revision_output_identity,
+    _recover_pending_package_dir,
     _write_artifact_bundle_output,
     _write_revised_workspace_output,
 )
@@ -210,14 +213,23 @@ def build_artifact_bundle(
             error=error,
         )
     resolved_output_path = Path(output_path).expanduser().resolve()
-    _guard_artifact_bundle_output_identity(
-        resolved_output_path,
-        grant_run_id=bundle["grant_run_id"],
-        workspace_id=bundle["workspace_id"],
-        draft_id=bundle["draft_id"],
-        lifecycle_stage=bundle["lifecycle_stage"],
-    )
-    _write_artifact_bundle_output(resolved_output_path, bundle)
+    with _exclusive_package_dir_lock(resolved_output_path.parent):
+        _recover_pending_package_dir(resolved_output_path.parent)
+        _guard_not_partial_bundle_member(
+            resolved_output_path,
+            label="artifact bundle",
+            grant_run_id=bundle["grant_run_id"],
+            workspace_id=bundle["workspace_id"],
+            lifecycle_stage=bundle["lifecycle_stage"],
+        )
+        _guard_artifact_bundle_output_identity(
+            resolved_output_path,
+            grant_run_id=bundle["grant_run_id"],
+            workspace_id=bundle["workspace_id"],
+            draft_id=bundle["draft_id"],
+            lifecycle_stage=bundle["lifecycle_stage"],
+        )
+        _write_artifact_bundle_output(resolved_output_path, bundle)
     return {
         "ok": True,
         "command": "build-artifact-bundle",

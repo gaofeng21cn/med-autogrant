@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping
 
 from med_autogrant.ai_first_boundaries import active_critique_ai_review_provenance
@@ -78,7 +79,23 @@ def build_grant_quality_scorecard(document: dict[str, Any]) -> dict[str, Any]:
     unresolved_hard_issues = _dedupe_preserve_order(unresolved_hard_issues)
 
     # Preserve the existing diagnostic score for scorecard and diff consumers.
-    overall_score = round(sum(int(item["score"]) for item in dimensions) / len(dimensions))
+    if not dimensions:
+        raise ValueError("quality scorecard 至少需要一个评估维度。")
+    dimension_scores: list[int | float] = []
+    for item in dimensions:
+        raw_score = item.get("score")
+        if (
+            isinstance(raw_score, bool)
+            or not isinstance(raw_score, (int, float))
+            or not math.isfinite(raw_score)
+            or raw_score < 0
+            or raw_score > 100
+        ):
+            raise ValueError(
+                f"quality dimension score 必须是 [0, 100] 内的有限数值: {item.get('dimension_id')}={raw_score!r}"
+            )
+        dimension_scores.append(raw_score)
+    overall_score = round(sum(dimension_scores) / len(dimension_scores))
     blocked_dimensions = [item for item in dimensions if item["status"] == "blocked"]
     lifecycle_stage = _nonempty_string(document.get("lifecycle_stage")) or "unknown"
     assessment_provenance = active_critique_ai_review_provenance(document)

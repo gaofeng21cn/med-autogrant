@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
 import shutil
-from typing import Any, Iterator
+from typing import Any
 import uuid
 
 from med_autogrant.artifact_bundle import build_artifact_bundle_document
@@ -29,12 +27,16 @@ from med_autogrant.domain_runtime.contracts import (
     validate_hosted_contract_bundle as _validate_hosted_contract_bundle,
 )
 from med_autogrant.domain_runtime.io import (
+    PACKAGE_BUNDLE_FILENAMES,
+    _exclusive_package_dir_lock,
     _guard_artifact_bundle_output_identity,
     _guard_final_package_output_identity,
     _guard_hosted_contract_output_identity,
+    _guard_not_partial_bundle_member,
     _guard_submission_ready_package_output_identity,
     _read_artifact_bundle,
     _read_final_package,
+    _recover_pending_package_dir,
     _write_artifact_bundle_output,
     _write_final_package_output,
     _write_hosted_contract_bundle_output,
@@ -52,8 +54,27 @@ def _sync_directory(directory: Path) -> None:
         os.close(fd)
 
 
+_COMMIT_MARKER_NAME = ".committed"
+
+
+def _write_commit_marker(pending: Path) -> None:
+    # Writing and fsyncing the commit marker is the atomic commit point for delivery.
+    marker = pending / _COMMIT_MARKER_NAME
+    fd = os.open(str(marker), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        os.write(fd, b"committed\n")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    _sync_directory(pending)
+
+
 def _recover_delivery(pending: Path, targets: tuple[Path, ...]) -> None:
     if not pending.is_dir():
+        return
+    if (pending / _COMMIT_MARKER_NAME).exists():
+        # Bundle commit marker is durable: finish forward rather than rolling back a complete version.
+        _finish_delivery(pending)
         return
     # Only undo files actually promoted by this writer. Keep concurrent replacements.
     for dest in targets:
@@ -65,7 +86,8 @@ def _recover_delivery(pending: Path, targets: tuple[Path, ...]) -> None:
             os.replace(old, dest)
         else:
             dest.unlink()
-    _sync_directory(targets[0].parent)
+    if targets:
+        _sync_directory(targets[0].parent)
     _finish_delivery(pending)
 
 
@@ -78,6 +100,7 @@ def _finish_delivery(pending: Path) -> None:
 
 def _publish_delivery(pending: Path, pairs: dict[Path, Path]) -> None:
     # Prepare hard links before exposing the recoverable phase under the writer lock.
+    # Atomic commit point is durable creation of pending/.committed after all replaces verify.
     scratch = pending.with_name(f"{pending.name}.preparing-{uuid.uuid4().hex}")
     scratch.mkdir(mode=0o700)
     try:
@@ -97,27 +120,13 @@ def _publish_delivery(pending: Path, pairs: dict[Path, Path]) -> None:
             for dest in pairs:
                 if not dest.samefile(pending / ("new-" + dest.name)):
                     raise OSError(f"Delivery changed while publishing {dest}")
+            _write_commit_marker(pending)
         except BaseException:
             _recover_delivery(pending, tuple(pairs))
             raise
         _finish_delivery(pending)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-
-
-@contextmanager
-def _exclusive_package_dir_lock(output_dir: Path) -> Iterator[None]:
-    output_dir.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = output_dir.parent / f".{output_dir.name}.package.lock"
-    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        finally:
-            os.close(fd)
 
 
 def _verify_staged_package_identity(
@@ -201,14 +210,23 @@ def build_final_package(
         artifact_bundle=artifact_bundle,
     )
     resolved_output_path = Path(output_path).expanduser().resolve()
-    _guard_final_package_output_identity(
-        resolved_output_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        lifecycle_stage=final_package["lifecycle_stage"],
-    )
-    _write_final_package_output(resolved_output_path, final_package)
+    with _exclusive_package_dir_lock(resolved_output_path.parent):
+        _recover_pending_package_dir(resolved_output_path.parent)
+        _guard_not_partial_bundle_member(
+            resolved_output_path,
+            label="final package",
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _guard_final_package_output_identity(
+            resolved_output_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _write_final_package_output(resolved_output_path, final_package)
     return {
         "ok": True,
         "status": final_package.get("status", "completed"),
@@ -233,14 +251,23 @@ def build_hosted_contract_bundle(
     _validate_required_final_package_fields(final_package)
     hosted_contract_bundle, program_id = _build_hosted_contract_bundle(final_package)
     resolved_output_path = Path(output_path).expanduser().resolve()
-    _guard_hosted_contract_output_identity(
-        resolved_output_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        program_id=program_id,
-    )
-    _write_hosted_contract_bundle_output(resolved_output_path, hosted_contract_bundle)
+    with _exclusive_package_dir_lock(resolved_output_path.parent):
+        _recover_pending_package_dir(resolved_output_path.parent)
+        _guard_not_partial_bundle_member(
+            resolved_output_path,
+            label="hosted contract bundle",
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _guard_hosted_contract_output_identity(
+            resolved_output_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            program_id=program_id,
+        )
+        _write_hosted_contract_bundle_output(resolved_output_path, hosted_contract_bundle)
     return {
         "ok": True,
         "command": "build-hosted-contract-bundle",
