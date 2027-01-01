@@ -5,7 +5,10 @@ from pathlib import Path
 from typing import Any
 
 from med_autogrant.domain_runtime.io import (
+    _exclusive_package_dir_lock,
     _guard_artifact_bundle_output_identity,
+    _guard_not_partial_bundle_member,
+    _recover_pending_package_dir,
     _write_artifact_bundle_output,
 )
 from med_autogrant.workspace_projection import _build_workspace_state
@@ -173,14 +176,23 @@ def build_artifact_bundle_payload(
 ) -> dict[str, Any]:
     bundle = build_artifact_bundle_document(document=document)
     resolved_output_path = Path(output_path).expanduser().resolve()
-    _guard_artifact_bundle_output_identity(
-        resolved_output_path,
-        grant_run_id=bundle["grant_run_id"],
-        workspace_id=bundle["workspace_id"],
-        draft_id=bundle["draft_id"],
-        lifecycle_stage=bundle["lifecycle_stage"],
-    )
-    _write_artifact_bundle_output(resolved_output_path, bundle)
+    with _exclusive_package_dir_lock(resolved_output_path.parent):
+        _recover_pending_package_dir(resolved_output_path.parent)
+        _guard_not_partial_bundle_member(
+            resolved_output_path,
+            label="artifact bundle",
+            grant_run_id=bundle["grant_run_id"],
+            workspace_id=bundle["workspace_id"],
+            lifecycle_stage=bundle["lifecycle_stage"],
+        )
+        _guard_artifact_bundle_output_identity(
+            resolved_output_path,
+            grant_run_id=bundle["grant_run_id"],
+            workspace_id=bundle["workspace_id"],
+            draft_id=bundle["draft_id"],
+            lifecycle_stage=bundle["lifecycle_stage"],
+        )
+        _write_artifact_bundle_output(resolved_output_path, bundle)
 
     return {
         "ok": True,

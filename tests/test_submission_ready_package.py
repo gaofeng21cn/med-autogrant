@@ -351,6 +351,134 @@ delivery._publish_delivery(pending, pairs)
             after = {p.name: p.read_bytes() for p in sorted(output_dir.glob("*.json"))}
             self.assertEqual(before, after)
 
+    def test_single_file_package_writers_cannot_interleave_or_tear_published_bundle(self) -> None:
+        from unittest import mock
+        from med_autogrant.domain_runtime import package_surface as delivery
+        from med_autogrant.domain_runtime.substrate import MagDomainRuntime
+        from med_autogrant.workspace_types import WorkspaceStateError
+
+        runtime = MagDomainRuntime()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            ws_v1 = self._complete_workspace(tmp_root, include_export_verdict=True)
+            output_dir = tmp_root / "submission-ready"
+            runtime.build_submission_ready_package(input_path=ws_v1, output_dir=output_dir)
+            before = {p.name: p.read_bytes() for p in sorted(output_dir.glob("*.json"))}
+
+            bundle_path = tmp_root / "standalone-bundle.json"
+            final_path = tmp_root / "standalone-final.json"
+            runtime.build_artifact_bundle(input_path=ws_v1, output_path=bundle_path)
+            runtime.build_final_package(
+                input_path=ws_v1,
+                artifact_bundle_path=bundle_path,
+                output_path=final_path,
+            )
+
+            # Single-file writers must refuse to overwrite members of an existing 4-file bundle.
+            with self.assertRaises(WorkspaceStateError):
+                runtime.build_final_package(
+                    input_path=ws_v1,
+                    artifact_bundle_path=bundle_path,
+                    output_path=output_dir / "final-package.json",
+                )
+            with self.assertRaises(WorkspaceStateError):
+                runtime.build_hosted_contract_bundle(
+                    final_package_path=final_path,
+                    output_path=output_dir / "hosted-contract-bundle.json",
+                )
+            with self.assertRaises(WorkspaceStateError):
+                runtime.build_artifact_bundle(
+                    input_path=ws_v1,
+                    output_path=output_dir / "artifact-bundle.json",
+                )
+
+            # Also verify every single-file writer acquires _exclusive_package_dir_lock.
+            lock_calls: list[Path] = []
+            real_lock = delivery._exclusive_package_dir_lock
+
+            def spy_lock(directory: Path):
+                lock_calls.append(directory)
+                return real_lock(directory)
+
+            with mock.patch("med_autogrant.domain_runtime.package_surface._exclusive_package_dir_lock", side_effect=spy_lock):
+                runtime.build_final_package(
+                    input_path=ws_v1,
+                    artifact_bundle_path=bundle_path,
+                    output_path=tmp_root / "alt-final" / "final-package.json",
+                )
+                runtime.build_hosted_contract_bundle(
+                    final_package_path=final_path,
+                    output_path=tmp_root / "alt-hosted" / "hosted-contract-bundle.json",
+                )
+            self.assertEqual(
+                lock_calls,
+                [(tmp_root / "alt-final").resolve(), (tmp_root / "alt-hosted").resolve()],
+            )
+            after = {p.name: p.read_bytes() for p in sorted(output_dir.glob("*.json"))}
+            self.assertEqual(before, after)
+
+    def test_recover_after_commit_marker_finishes_forward_without_rollback(self) -> None:
+        from med_autogrant.domain_runtime import package_surface as delivery
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pending = root / ".delivery.pending"
+            targets = [root / name for name in ("a.json", "b.json", "c.json", "d.json")]
+            pairs: dict[Path, Path] = {}
+            for dest in targets:
+                dest.write_text("v1", encoding="utf-8")
+                staged = dest.with_suffix(".staged")
+                staged.write_text("v2", encoding="utf-8")
+                pairs[dest] = staged
+
+            # Simulate crash right after commit marker is durable, before _finish_delivery completes.
+            from unittest import mock
+
+            with mock.patch("med_autogrant.domain_runtime.package_surface._finish_delivery", side_effect=RuntimeError("simulated crash")):
+                with self.assertRaises(RuntimeError):
+                    delivery._publish_delivery(pending, pairs)
+
+            self.assertTrue((pending / delivery._COMMIT_MARKER_NAME).exists())
+            self.assertTrue(all(dest.read_text(encoding="utf-8") == "v2" for dest in targets))
+            delivery._recover_delivery(pending, tuple(targets))
+            self.assertFalse(pending.exists())
+            self.assertTrue(all(dest.read_text(encoding="utf-8") == "v2" for dest in targets))
+
+    def test_grant_quality_scorecard_rejects_empty_dimensions_and_out_of_range_scores(self) -> None:
+        from unittest import mock
+        from med_autogrant.grant_quality import build_grant_quality_scorecard
+
+        ws_doc = json.loads(FROZEN.read_text(encoding="utf-8"))
+        with mock.patch("med_autogrant.grant_quality._QUALITY_DIMENSION_SPECS", ()):
+            with self.assertRaisesRegex(ValueError, "至少需要一个评估维度"):
+                build_grant_quality_scorecard(ws_doc)
+
+        bad_dim = {
+            "dimension_id": "d1",
+            "label": "d1",
+            "status": "watch",
+            "score": -1,
+            "summary": "bad",
+            "blocking_issues": [],
+            "evidence_gaps": [],
+            "evidence_refs": [],
+            "rollback_stage": None,
+            "tracked_issues": [],
+        }
+        with mock.patch("med_autogrant.grant_quality._build_dimension_assessment", return_value=bad_dim):
+            with self.assertRaisesRegex(ValueError, r"\[0, 100\]"):
+                build_grant_quality_scorecard(ws_doc)
+
+        over_dim = dict(bad_dim, score=101)
+        with mock.patch("med_autogrant.grant_quality._build_dimension_assessment", return_value=over_dim):
+            with self.assertRaisesRegex(ValueError, r"\[0, 100\]"):
+                build_grant_quality_scorecard(ws_doc)
+
+        bool_dim = dict(bad_dim, score=True)
+        with mock.patch("med_autogrant.grant_quality._build_dimension_assessment", return_value=bool_dim):
+            with self.assertRaisesRegex(ValueError, r"\[0, 100\]"):
+                build_grant_quality_scorecard(ws_doc)
+
     @staticmethod
     def _workspace_with_export_verdict(tmp_root: Path) -> Path:
         workspace = deepcopy(json.loads(FROZEN.read_text(encoding="utf-8")))

@@ -5,8 +5,11 @@ from pathlib import Path
 from typing import Any
 
 from med_autogrant.domain_runtime.io import (
+    _exclusive_package_dir_lock,
     _guard_final_package_output_identity,
+    _guard_not_partial_bundle_member,
     _read_artifact_bundle,
+    _recover_pending_package_dir,
     _write_final_package_output,
 )
 from med_autogrant.route_report import build_stage_route_report
@@ -120,14 +123,23 @@ def build_final_package_payload(
         artifact_bundle=artifact_bundle,
     )
     resolved_output_path = Path(output_path).expanduser().resolve()
-    _guard_final_package_output_identity(
-        resolved_output_path,
-        grant_run_id=final_package["grant_run_id"],
-        workspace_id=final_package["workspace_id"],
-        draft_id=final_package["draft_id"],
-        lifecycle_stage=final_package["lifecycle_stage"],
-    )
-    _write_final_package_output(resolved_output_path, final_package)
+    with _exclusive_package_dir_lock(resolved_output_path.parent):
+        _recover_pending_package_dir(resolved_output_path.parent)
+        _guard_not_partial_bundle_member(
+            resolved_output_path,
+            label="final package",
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _guard_final_package_output_identity(
+            resolved_output_path,
+            grant_run_id=final_package["grant_run_id"],
+            workspace_id=final_package["workspace_id"],
+            draft_id=final_package["draft_id"],
+            lifecycle_stage=final_package["lifecycle_stage"],
+        )
+        _write_final_package_output(resolved_output_path, final_package)
     return {
         "ok": True,
         "command": "build-final-package",
