@@ -106,10 +106,3 @@ def build_domain_handler_export(
         "input_path": str(resolved_input_path),
         "domain_handler_export": export,
     }
-
-
-def _read_contract(filename: str) -> dict[str, Any]:
-    payload = json.loads((REPO_ROOT / "contracts" / filename).read_text(encoding="utf-8"))
-    if not isinstance(payload, Mapping):
-        raise ValueError(f"MAG contract must be a JSON object: {filename}")
-    return dict(payload)

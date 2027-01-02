@@ -172,6 +172,7 @@ def test_mag_skill_metadata_declares_app_skill_and_contract_surfaces() -> None:
     skill_text = SKILL_PATH.read_text(encoding="utf-8")
     metadata_text = SKILL_UI_METADATA_PATH.read_text(encoding="utf-8")
     assert "name: med-autogrant" in skill_text
-    assert PRIMARY_SKILL_PATH.read_bytes() == SKILL_PATH.read_bytes()
+    assert not PRIMARY_SKILL_PATH.exists()
+    assert SKILL_PATH.stat().st_size <= 4096
     assert 'display_name: "Med Auto Grant"' in metadata_text
     assert "$med-autogrant" in metadata_text

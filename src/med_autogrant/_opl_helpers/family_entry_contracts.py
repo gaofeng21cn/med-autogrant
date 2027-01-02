@@ -469,25 +469,6 @@ def validate_shared_handoff_return_surface(value: object, field: str) -> dict[st
     }
 
 
-def build_shared_handoff_return_surface(
-    *,
-    surface_kind: str,
-    target_domain_id: str,
-    extra_payload: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    return validate_shared_handoff_return_surface(
-        _merge_extra_payload(
-            {
-                "surface_kind": _require_string(surface_kind, "surface_kind"),
-                "target_domain_id": _require_string(target_domain_id, "target_domain_id"),
-            },
-            extra_payload,
-            field="shared_handoff_return_surface",
-        ),
-        "shared_handoff_return_surface",
-    )
-
-
 def validate_shared_handoff(value: object, field: str) -> dict[str, Any]:
     payload = _require_mapping(value, field)
     normalized = dict(payload)

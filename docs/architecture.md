@@ -14,7 +14,8 @@ User -> primary Skill / OPL-generated action
 
 | 位置 | 唯一职责 |
 | --- | --- |
-| `agent/` | Stage、prompt、professional skill、quality gate 与知识边界的声明式语义源 |
+| `agent/stages/manifest.json` | 声明式六阶段图与进度策略真源 |
+| `skills/med-autogrant/` | 渐进披露 Skill 入口（`SKILL.md` <= 4 KB）与 `references/` 评分标准、权责门禁及标杆范例 |
 | `contracts/`、`schemas/` | Package、action、workspace、artifact、memory、review 和 receipt 的机器接口 |
 | `src/med_autogrant/` | direct domain entry、authority function、refs adapter 与 grant-native helper |
 | `runtime/` | runtime-facing descriptor/declaration 与 `app_contribution.py` 宿主桥入口；不保存运行输出或执行通用 scheduler |
@@ -26,8 +27,8 @@ User -> primary Skill / OPL-generated action
 
 MAG owner 定义 Package identity、permissions、dependency intent、grant task 和 declarative views。根目录唯一清单 [opl-package.json](../opl-package.json)（`opl.package.v2`）声明 `identity`、`provides`、`ui.declarative`、`distribution` 与 `host_hints.codex`；构建期通过 `opl pack build` 生成不可变 `opl-release.lock.json`（不入 Git），安装字节、完整 runtime health 与 publication currentness 由 `opld` / `OPL Pack` 实际回读。
 
-- **Primary Skill 与根 Skill 单源边界**：`agent/primary_skill/SKILL.md` 是 `contracts/capability_map.json` 声明的 canonical source；`skills/med-autogrant/SKILL.md` 是满足 OPL Pack 与 Codex App 安装发现所需的实体投影副本（`carrier_role=transport_install_detail_not_agent_membership_or_status`、`authority=false`），不构成第二套业务真相、agent membership 权威或 readiness 证据。
-- **单源布局与零镜像投影**：仓库根目录 `agent/`、`contracts/`、`schemas/`、`runtime/`、`skills/`、`src/med_autogrant/`、`docs/` 是唯一受控源；仓内不保留 `plugins/` 源码镜像、`.codex-plugin/` 或 `.agents/` 本地 marketplace。安装或 `opl pack link` 时由 OPL Pack `carriers/codex-sync` 自动符号链接投影到 Codex App 并通过 `plugin/list` 回读；`tests/test_repository_hygiene.py` 守护零受控镜像残留。[pack doctor](../opl-package.json) 声明该包的本机环境依赖前置检查。
+- **单源 Skill 入口**：`skills/med-autogrant/SKILL.md`（<= 4 KB）是唯一受控 Skill 入口，细则按需下沉至 `skills/med-autogrant/references/`，不再维护重复的 `agent/primary_skill/SKILL.md` 副本。
+- **单源布局与零镜像投影**：仓库根目录 `agent/stages/manifest.json`、`contracts/`、`schemas/`、`runtime/`、`skills/`、`src/med_autogrant/`、`docs/` 是唯一受控源；仓内不保留 `plugins/` 源码镜像、`.codex-plugin/` 或 `.agents/` 本地 marketplace。安装或 `opl pack link` 时由 OPL Pack `carriers/codex-sync` 自动符号链接投影到 Codex App 并通过 `plugin/list` 回读；`tests/test_repository_hygiene.py` 守护零受控镜像残留。
 
 `mas-scholar-skills` 是 required dependency。普通组合按 identity presence/callability 判断；缺失只阻断 MAG。manifest 仍携带 `version_requirement` 与 `capability_abi` 等 provider 描述字段，其存在不是跨包版本求解或已安装状态的证明。具体调用要求由 [Scholar binding](../contracts/scholar_skill_binding_contract.json) 持有。
 

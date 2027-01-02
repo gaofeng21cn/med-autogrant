@@ -1,17 +1,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
-from med_autogrant.domain_runtime.io import (
-    _exclusive_package_dir_lock,
-    _guard_final_package_output_identity,
-    _guard_not_partial_bundle_member,
-    _read_artifact_bundle,
-    _recover_pending_package_dir,
-    _write_final_package_output,
-)
 from med_autogrant.route_report import build_stage_route_report
 from med_autogrant.workspace_projection import _require_workspace_context
 
@@ -101,52 +92,4 @@ def build_final_package_document(
             "final_draft_outline": deepcopy(active_draft.get("outline", [])),
             "final_draft_sections": deepcopy(active_draft.get("sections", [])),
         },
-    }
-
-def build_final_package_payload(
-    document: dict[str, Any],
-    *,
-    artifact_bundle_path: str | Path,
-    output_path: str | Path,
-) -> dict[str, Any]:
-    context = _require_workspace_context(document)
-    active_draft = context.active_draft
-    artifact_bundle = _read_artifact_bundle(
-        artifact_bundle_path=artifact_bundle_path,
-        grant_run_id=document["grant_run_id"],
-        workspace_id=document["workspace_id"],
-        draft_id=active_draft["draft_id"],
-        lifecycle_stage=document.get("lifecycle_stage"),
-    )
-    final_package = build_final_package_document(
-        document=document,
-        artifact_bundle=artifact_bundle,
-    )
-    resolved_output_path = Path(output_path).expanduser().resolve()
-    with _exclusive_package_dir_lock(resolved_output_path.parent):
-        _recover_pending_package_dir(resolved_output_path.parent)
-        _guard_not_partial_bundle_member(
-            resolved_output_path,
-            label="final package",
-            grant_run_id=final_package["grant_run_id"],
-            workspace_id=final_package["workspace_id"],
-            lifecycle_stage=final_package["lifecycle_stage"],
-        )
-        _guard_final_package_output_identity(
-            resolved_output_path,
-            grant_run_id=final_package["grant_run_id"],
-            workspace_id=final_package["workspace_id"],
-            draft_id=final_package["draft_id"],
-            lifecycle_stage=final_package["lifecycle_stage"],
-        )
-        _write_final_package_output(resolved_output_path, final_package)
-    return {
-        "ok": True,
-        "command": "build-final-package",
-        "grant_run_id": final_package["grant_run_id"],
-        "workspace_id": final_package["workspace_id"],
-        "draft_id": final_package["draft_id"],
-        "lifecycle_stage": final_package["lifecycle_stage"],
-        "output_path": str(resolved_output_path),
-        "final_package": final_package,
     }

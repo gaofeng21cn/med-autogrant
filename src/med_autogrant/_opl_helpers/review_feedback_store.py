@@ -199,32 +199,3 @@ def list_feedback_notes(
             entry["matches_current_revision"] = note.get(revision_field) == revision
         notes.append(entry)
     return notes
-
-
-def resolve_feedback_note(
-    feedback_dir: str | Path,
-    request_id: object,
-    *,
-    resolution: Mapping[str, Any] | None = None,
-    root: str | Path | None = None,
-) -> dict[str, Any]:
-    """Mark an existing review feedback note as resolved and persist atomically."""
-
-    normalized_id = validate_feedback_id(request_id)
-    dir_path = Path(feedback_dir)
-    if root is not None:
-        dir_path = resolve_contained_path(root, dir_path, must_exist=True)
-    else:
-        dir_path = dir_path.resolve(strict=True)
-    target = (dir_path / f"{normalized_id}.json").resolve(strict=True)
-    if not target.is_relative_to(dir_path.resolve(strict=True)) or not target.is_file():
-        raise ReviewFeedbackError(f"Missing feedback note: {normalized_id}", reason_code="path_missing")
-    existing = read_json_object(target)
-    updated = {
-        **existing,
-        "resolved": True,
-        "resolved_at": datetime.now(timezone.utc).isoformat(),
-        **({"resolution": dict(resolution)} if resolution is not None else {}),
-    }
-    write_json_object_atomic(target, updated)
-    return updated

@@ -1,6 +1,6 @@
 # 用户入口
 
-本页负责用户 action、内部 authority target 和产品投影的区别。入口事实来自 [primary Skill](../agent/primary_skill/SKILL.md)、[action catalog](../opl-package.json) 与 [domain descriptor](../opl-package.json)。
+本页负责用户 action、内部 authority target 和产品投影的区别。入口事实来自 [primary Skill](../skills/med-autogrant/SKILL.md)、[action catalog](../opl-package.json) 与 [domain descriptor](../opl-package.json)。
 
 ## 正式使用
 

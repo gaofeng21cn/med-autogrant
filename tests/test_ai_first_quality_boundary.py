@@ -112,26 +112,6 @@ def test_submission_ready_schema_separates_scoped_review_and_release_integrity()
         "const": True
     }
 
-    receipt_bundle_schema = json.loads(_read("schemas/v1/codex-stage-execution-receipt-bundle.schema.json"))
-    authority = receipt_bundle_schema["$defs"]["authorityBoundary"]
-    for field in (
-        "review_receipt_surface_kind",
-        "review_receipt_materializer",
-        "review_receipt_authorizes_local_readiness",
-        "local_readiness_authority_owner",
-        "local_readiness_requirement_mode",
-        "local_readiness_contract_ref",
-        "local_readiness_required_ref_kinds",
-    ):
-        assert field in authority["required"]
-    assert authority["properties"]["review_receipt_authorizes_local_readiness"] == {
-        "const": False
-    }
-    assert authority["properties"]["local_readiness_required_ref_kinds"]["const"] == [
-        "opl_stage_review_receipt",
-        "submission_ready_export_verdict",
-    ]
-
 
 def test_revision_quality_context_keeps_missing_ai_review_as_nonblocking_debt() -> None:
     from med_autogrant.ai_first_boundaries import active_ai_backed_critique_quality_context

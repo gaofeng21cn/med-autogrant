@@ -28,6 +28,6 @@
   "contract_refs": {
     "stage_manifest": "agent/stages/manifest.json",
     "scholar_skill_binding": "contracts/scholar_skill_binding_contract.json",
-    "primary_skill": "agent/primary_skill/SKILL.md"
+    "primary_skill": "skills/med-autogrant/SKILL.md"
   }
 }

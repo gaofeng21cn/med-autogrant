@@ -7,6 +7,7 @@ import sys
 from typing import Any
 
 from med_autogrant.cli_rendering import _render_text
+from med_autogrant.docx_export import export_docx_from_file
 from med_autogrant.domain_entry import dispatch_domain_request
 from med_autogrant.domain_entry_catalog import SERVICE_SAFE_DOMAIN_COMMANDS
 from med_autogrant.product_entry.domain_handler import build_domain_handler_export
@@ -155,6 +156,10 @@ DIRECT_CLI_COMMANDS: dict[str, DirectCommandSpec] = {
         ("input_path", "receipt_shape", "stage_id", "source_ref", "closeout_summary"),
         ("runtime_root", "receipt_id"),
     ),
+    "export-docx": DirectCommandSpec(
+        "导出结构化标书或工作区为 OOXML .docx 文档。",
+        ("input_path", "output_path"),
+    ),
 }
 
 
@@ -220,6 +225,11 @@ def handle_direct_command(args: argparse.Namespace) -> dict[str, Any]:
             closeout_summary=values["closeout_summary"],
             runtime_root=values.get("runtime_root"),
             receipt_id=values.get("receipt_id"),
+        )
+    if command == "export-docx":
+        return export_docx_from_file(
+            input_path=values["input_path"],
+            output_path=values["output_path"],
         )
     raise ValueError(f"unsupported direct CLI command: {command}")
 
