@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +10,9 @@ from med_autogrant._opl_helpers.executor_client import run_agent_execution_reque
 from med_autogrant.authoring_executor_helpers import (
     _allocate_sequence_ids,
     _build_direction_screening_prompt,
-    _finalize_execution_workspace,
+    _build_stage_result,
+    _build_stage_workspace,
+    _existing_ids,
     _fresh_metadata,
     _normalize_direction_status,
     _optional_string,
@@ -59,11 +60,7 @@ def build_direction_screening_execution_document(
     if selected_direction_index >= len(raw_directions):
         raise WorkspaceStateError("selected_direction_index 超出 direction_hypotheses 范围。")
 
-    existing_direction_ids = [
-        item.get("direction_id")
-        for item in document.get("direction_hypotheses", [])
-        if isinstance(item, dict) and isinstance(item.get("direction_id"), str)
-    ]
+    existing_direction_ids = _existing_ids(document, "direction_hypotheses", "direction_id")
     direction_ids = _allocate_sequence_ids("direction", len(raw_directions), existing_direction_ids)
     normalized_directions: list[dict[str, Any]] = []
     selected_direction_id = direction_ids[selected_direction_index]
@@ -102,41 +99,32 @@ def build_direction_screening_execution_document(
         )
         normalized_directions.append(direction)
 
-    next_workspace = deepcopy(document)
-    next_workspace["metadata"] = _fresh_metadata(document)
-    next_workspace["lifecycle_stage"] = "direction_screening"
-    next_workspace["direction_hypotheses"] = normalized_directions
-    next_workspace["scientific_question_cards"] = []
-    next_workspace["argument_chains"] = []
-    next_workspace["applicant_fit_mappings"] = []
-    next_workspace["application_drafts"] = []
-    next_workspace["mentor_critiques"] = []
-    next_workspace["revision_plans"] = []
-    next_workspace["current_selection"] = {
-        "selected_direction_id": selected_direction_id,
-    }
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": False,
-        "argument_chain_frozen": False,
-        "fit_alignment_frozen": False,
-        "outline_frozen": False,
-        "presubmission_frozen": False,
-    }
-    next_workspace = _finalize_execution_workspace(next_workspace)
+    next_workspace = _build_stage_workspace(
+        document,
+        stage="direction_screening",
+        updates={"direction_hypotheses": normalized_directions},
+        clear=(
+            "scientific_question_cards",
+            "argument_chains",
+            "applicant_fit_mappings",
+            "application_drafts",
+            "mentor_critiques",
+            "revision_plans",
+        ),
+        current_selection={"selected_direction_id": selected_direction_id},
+        frozen_gates=("direction_frozen",),
+    )
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": None,
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "direction_screening_execution": {
+    return _build_stage_result(
+        "direction_screening",
+        next_workspace,
+        draft_id=None,
+        execution={
             "executor": executor_payload,
             "selected_direction_id": selected_direction_id,
             "direction_count": len(normalized_directions),
         },
-        "direction_screening_workspace": next_workspace,
-    }
+    )
 
 
 

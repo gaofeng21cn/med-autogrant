@@ -323,21 +323,14 @@ def _read_artifact_bundle(
     lifecycle_stage: str | None,
 ) -> dict[str, Any]:
     resolved_bundle_path = Path(artifact_bundle_path).expanduser().resolve()
-    try:
-        artifact_bundle = json.loads(resolved_bundle_path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise WorkspaceFileError(f"未找到 artifact bundle 文件: {resolved_bundle_path}") from exc
-    except json.JSONDecodeError as exc:
-        raise WorkspaceFileError(f"artifact bundle JSON 解析失败: {resolved_bundle_path}") from exc
-
-    if not isinstance(artifact_bundle, dict):
-        raise WorkspaceStateError(
-            f"artifact bundle 顶层必须是 JSON object: {resolved_bundle_path}",
-            errors=[],
-            grant_run_id=grant_run_id,
-            workspace_id=workspace_id,
-            lifecycle_stage=lifecycle_stage,
-        )
+    artifact_bundle = _load_json_object(
+        resolved_bundle_path,
+        context="artifact bundle",
+        non_object_is_state_error=True,
+        grant_run_id=grant_run_id,
+        workspace_id=workspace_id,
+        lifecycle_stage=lifecycle_stage,
+    )
 
     try:
         envelope = _ArtifactBundleEnvelope.model_validate(artifact_bundle)
@@ -378,15 +371,11 @@ def _read_artifact_bundle(
 
 def _read_final_package(final_package_path: str | Path) -> dict[str, Any]:
     resolved_final_package_path = Path(final_package_path).expanduser().resolve()
-    try:
-        final_package = json.loads(resolved_final_package_path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise WorkspaceFileError(f"未找到 final package 文件: {resolved_final_package_path}") from exc
-    except json.JSONDecodeError as exc:
-        raise WorkspaceFileError(f"final package JSON 解析失败: {resolved_final_package_path}") from exc
-
-    if not isinstance(final_package, dict):
-        raise WorkspaceStateError(f"final package 顶层必须是 JSON object: {resolved_final_package_path}")
+    final_package = _load_json_object(
+        resolved_final_package_path,
+        context="final package",
+        non_object_is_state_error=True,
+    )
 
     try:
         envelope = _FinalPackageEnvelope.model_validate(final_package)
@@ -561,7 +550,15 @@ def _guard_not_partial_bundle_member(
         )
 
 
-def _load_json_object(input_path: str | Path, *, context: str) -> dict[str, Any]:
+def _load_json_object(
+    input_path: str | Path,
+    *,
+    context: str,
+    non_object_is_state_error: bool = False,
+    grant_run_id: str | None = None,
+    workspace_id: str | None = None,
+    lifecycle_stage: str | None = None,
+) -> dict[str, Any]:
     resolved_input_path = Path(input_path).expanduser().resolve()
     try:
         return read_json_object(resolved_input_path)
@@ -571,6 +568,14 @@ def _load_json_object(input_path: str | Path, *, context: str) -> dict[str, Any]
         if exc.reason == "invalid_json":
             raise WorkspaceFileError(f"{context} JSON 解析失败: {resolved_input_path}") from exc
         if exc.reason == "top_level_not_object":
+            if non_object_is_state_error:
+                raise WorkspaceStateError(
+                    f"{context} 顶层必须是 JSON object: {resolved_input_path}",
+                    errors=[],
+                    grant_run_id=grant_run_id,
+                    workspace_id=workspace_id,
+                    lifecycle_stage=lifecycle_stage,
+                ) from exc
             raise WorkspaceFileError(f"{context} 顶层必须是 JSON object。") from exc
         raise WorkspaceFileError(f"读取 {context} 失败: {resolved_input_path}") from exc
 

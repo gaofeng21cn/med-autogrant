@@ -10,12 +10,17 @@ from med_autogrant.domain_runtime.io import (
     _guard_revision_output_identity,
     _write_revised_workspace_output,
 )
+from med_autogrant.executor_common import (
+    EXECUTABLE_REVISION_OPERATIONS,
+    validate_revision_item_contract,
+    validate_workspace_or_raise,
+)
 from med_autogrant.workspace_projection import _require_workspace_context, _serialize_reviewed_revision_evidence
 from med_autogrant.workspace_reference_validation import _collect_known_ids
 from med_autogrant.workspace_types import WorkspaceStateError
 
 
-ALLOWED_MUTATION_OPERATIONS = {"replace_draft_section", "replace_draft_sections"}
+ALLOWED_MUTATION_OPERATIONS = set(EXECUTABLE_REVISION_OPERATIONS)
 
 
 def build_revision_execution_document(*, document: dict[str, Any]) -> dict[str, Any]:
@@ -84,18 +89,7 @@ def build_revision_execution_document(*, document: dict[str, Any]) -> dict[str, 
         "comparison_summary": comparison_summary,
     }
 
-    from med_autogrant.workspace_validation import validate_workspace_document
-
-    validation = validate_workspace_document(revised_workspace)
-    if not validation.ok:
-        first_issue = validation.errors[0]
-        raise WorkspaceStateError(
-            f"{first_issue.path}: {first_issue.message}",
-            errors=validation.errors,
-            grant_run_id=revised_workspace.get("grant_run_id"),
-            workspace_id=revised_workspace.get("workspace_id"),
-            lifecycle_stage=revised_workspace.get("lifecycle_stage"),
-        )
+    validate_workspace_or_raise(revised_workspace)
 
     return {
         "grant_run_id": revised_workspace["grant_run_id"],
@@ -261,122 +255,22 @@ def _collect_executable_items(
 
     executable_items: list[dict[str, Any]] = []
     seen_section_keys: set[str] = set()
+    section_keys = set(section_index)
     for item in items:
-        if not isinstance(item, dict):
-            raise WorkspaceStateError("RevisionPlan.items[] 中存在非 object item，无法执行 deterministic mutation。")
-
-        action_type = item.get("action_type")
-        if not isinstance(action_type, str) or not action_type.strip():
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 action_type 必须为非空专业修订标签。"
-            )
-
-        target_ref = item.get("target_ref")
-        if not isinstance(target_ref, str) or not target_ref.strip():
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 target_ref 必须为非空 artifact ref。"
-            )
-
-        mutation_payload = item.get("mutation_payload")
-        if not isinstance(mutation_payload, dict):
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 缺少 mutation_payload，无法执行 deterministic mutation。"
-            )
-        operation = mutation_payload.get("operation")
-        if operation not in ALLOWED_MUTATION_OPERATIONS:
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 mutation_payload.operation 必须属于 {sorted(ALLOWED_MUTATION_OPERATIONS)}。"
-            )
-
-        if operation == "replace_draft_sections":
-            if not target_ref.startswith("draft:"):
-                raise WorkspaceStateError("replace_draft_sections 的 target_ref 必须形如 draft:<draft_id>。")
-            replacement_sections = mutation_payload.get("replacement_sections")
-            if not isinstance(replacement_sections, list) or not replacement_sections:
-                raise WorkspaceStateError("replace_draft_sections 必须提供非空 replacement_sections。")
-            if len(items) != 1:
-                raise WorkspaceStateError("whole-draft repair 必须作为唯一 mutation item，避免与局部替换产生顺序歧义。")
-            for replacement in replacement_sections:
-                if not isinstance(replacement, dict):
-                    raise WorkspaceStateError("replacement_sections 必须是 object 列表。")
-                for field in ("section_key", "section_title", "text"):
-                    if not isinstance(replacement.get(field), str) or not replacement[field].strip():
-                        raise WorkspaceStateError(f"replacement_sections.{field} 必须为非空字符串。")
-                replacement_ids = replacement.get("linked_object_ids")
-                if not isinstance(replacement_ids, list) or any(ref_id not in known_ids for ref_id in replacement_ids):
-                    raise WorkspaceStateError("replacement_sections.linked_object_ids 必须只引用已知对象。")
-            executable_items.append({
-                "item_id": item.get("item_id"),
-                "target_section_key": None,
-                "mutation_payload": mutation_payload,
-            })
-            continue
-
-        if not target_ref.startswith("section:"):
-            raise WorkspaceStateError(f"item {item.get('item_id')} 的 target_ref 必须形如 section:<section_key>。")
-        target_section_key = target_ref.split(":", 1)[1]
-        if not target_section_key or target_section_key not in section_index:
-            raise WorkspaceStateError(f"target section 不存在: {target_section_key}。")
-        if target_section_key in seen_section_keys:
-            raise WorkspaceStateError(f"发现 duplicate target section: {target_section_key}。")
-        if mutation_payload.get("target_section_key") != target_section_key:
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 target_ref 与 mutation_payload.target_section_key 必须一致。"
-            )
-
-        replacement_text = mutation_payload.get("replacement_text")
-        if not isinstance(replacement_text, str) or not replacement_text.strip():
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 mutation_payload.replacement_text 必须为非空字符串。"
-            )
-
-        linked_object_ids = mutation_payload.get("linked_object_ids")
-        if (
-            not isinstance(linked_object_ids, list)
-            or not linked_object_ids
-            or any(not isinstance(ref_id, str) or not ref_id for ref_id in linked_object_ids)
-        ):
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 mutation_payload.linked_object_ids 必须为非空字符串列表。"
-            )
-
-        required_input_ids = item.get("required_input_ids")
-        if not isinstance(required_input_ids, list):
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 required_input_ids 必须为 list。"
-            )
-
-        missing_required_input_ids = [ref_id for ref_id in required_input_ids if ref_id not in linked_object_ids]
-        if missing_required_input_ids:
-            raise WorkspaceStateError(
-                (
-                    f"item {item.get('item_id')} 的 mutation_payload.linked_object_ids "
-                    "必须覆盖 required_input_ids。"
-                )
-            )
-
-        unknown_linked_object_ids = [ref_id for ref_id in linked_object_ids if ref_id not in known_ids]
-        if unknown_linked_object_ids:
-            raise WorkspaceStateError(
-                f"item {item.get('item_id')} 的 linked_object_ids 引用了不存在的对象: {unknown_linked_object_ids}。"
-            )
-
-        if target_section_key in outline_index:
-            replacement_core_claim = mutation_payload.get("replacement_core_claim")
-            if not isinstance(replacement_core_claim, str) or not replacement_core_claim.strip():
-                raise WorkspaceStateError(
-                    (
-                        f"item {item.get('item_id')} 的 target section 已存在 outline 条目，"
-                        "因此 mutation_payload.replacement_core_claim 必填。"
-                    )
-                )
-
-        seen_section_keys.add(target_section_key)
+        target_section_key = validate_revision_item_contract(
+            item,
+            section_keys=section_keys,
+            known_ids=known_ids,
+            enforce_execution_invariants=True,
+            seen_section_keys=seen_section_keys,
+            outline_index=outline_index,
+            item_count=len(items),
+        )
         executable_items.append(
             {
                 "item_id": item.get("item_id"),
                 "target_section_key": target_section_key,
-                "mutation_payload": mutation_payload,
+                "mutation_payload": item["mutation_payload"],
             }
         )
 

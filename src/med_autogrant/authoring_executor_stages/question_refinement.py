@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +9,9 @@ from med_autogrant._opl_helpers.executor_client import run_agent_execution_reque
 
 from med_autogrant.authoring_executor_helpers import (
     _build_question_refinement_prompt,
-    _finalize_execution_workspace,
+    _build_stage_result,
+    _build_stage_workspace,
+    _existing_ids,
     _fresh_metadata,
     _next_versioned_id,
     _optional_string,
@@ -55,11 +56,7 @@ def build_question_refinement_execution_document(
         "scientific_question_card",
         context="question refinement payload",
     )
-    existing_question_ids = [
-        item.get("question_id")
-        for item in document.get("scientific_question_cards", [])
-        if isinstance(item, dict) and isinstance(item.get("question_id"), str)
-    ]
+    existing_question_ids = _existing_ids(document, "scientific_question_cards", "question_id")
     question_id = _next_versioned_id("question", existing_question_ids)
     question = {
         "metadata": _fresh_metadata(document),
@@ -109,41 +106,34 @@ def build_question_refinement_execution_document(
         lifecycle_stage="question_refinement",
     )
 
-    next_workspace = deepcopy(document)
-    next_workspace["metadata"] = _fresh_metadata(document)
-    next_workspace["lifecycle_stage"] = "question_refinement"
-    next_workspace["scientific_question_cards"] = [question]
-    next_workspace["argument_chains"] = []
-    next_workspace["applicant_fit_mappings"] = []
-    next_workspace["application_drafts"] = []
-    next_workspace["mentor_critiques"] = []
-    next_workspace["revision_plans"] = []
-    next_workspace["current_selection"] = {
-        "selected_direction_id": selected_direction["direction_id"],
-        "selected_question_id": question_id,
-    }
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": True,
-        "argument_chain_frozen": False,
-        "fit_alignment_frozen": False,
-        "outline_frozen": False,
-        "presubmission_frozen": False,
-    }
-    next_workspace = _finalize_execution_workspace(next_workspace)
+    next_workspace = _build_stage_workspace(
+        document,
+        stage="question_refinement",
+        updates={"scientific_question_cards": [question]},
+        clear=(
+            "argument_chains",
+            "applicant_fit_mappings",
+            "application_drafts",
+            "mentor_critiques",
+            "revision_plans",
+        ),
+        current_selection={
+            "selected_direction_id": selected_direction["direction_id"],
+            "selected_question_id": question_id,
+        },
+        frozen_gates=("direction_frozen", "scientific_question_frozen"),
+    )
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": None,
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "question_refinement_execution": {
+    return _build_stage_result(
+        "question_refinement",
+        next_workspace,
+        draft_id=None,
+        execution={
             "executor": executor_payload,
             "selected_direction_id": selected_direction["direction_id"],
             "selected_question_id": question_id,
         },
-        "question_refinement_workspace": next_workspace,
-    }
+    )
 
 
 

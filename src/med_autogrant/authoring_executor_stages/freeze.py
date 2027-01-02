@@ -4,28 +4,22 @@ from copy import deepcopy
 from typing import Any
 
 from med_autogrant.authoring_executor_helpers import (
+    STAGE_GATE_KEYS,
+    _build_stage_gates,
+    _build_stage_result,
     _finalize_execution_workspace,
     _fresh_metadata,
+    _validate_workspace_or_raise,
 )
 from med_autogrant.workspace_projection import _build_workspace_state
 from med_autogrant.workspace_types import WorkspaceStateError
-from med_autogrant.workspace_validation import validate_workspace_document
 
 
 def build_freeze_execution_document(
     *,
     document: dict[str, Any],
 ) -> dict[str, Any]:
-    validation = validate_workspace_document(document)
-    if not validation.ok:
-        first_issue = validation.errors[0]
-        raise WorkspaceStateError(
-            f"{first_issue.path}: {first_issue.message}",
-            errors=validation.errors,
-            grant_run_id=document.get("grant_run_id"),
-            workspace_id=document.get("workspace_id"),
-            lifecycle_stage=document.get("lifecycle_stage"),
-        )
+    _validate_workspace_or_raise(document)
 
     state = _build_workspace_state(document)
     active_critique = state.active_critique
@@ -48,14 +42,7 @@ def build_freeze_execution_document(
     next_workspace = deepcopy(document)
     next_workspace["metadata"] = _fresh_metadata(document)
     next_workspace["lifecycle_stage"] = "frozen"
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": True,
-        "argument_chain_frozen": True,
-        "fit_alignment_frozen": True,
-        "outline_frozen": True,
-        "presubmission_frozen": True,
-    }
+    next_workspace["gates"] = _build_stage_gates(*STAGE_GATE_KEYS)
     sealed_version_label: str | None = None
     if is_pending_signoff_plan:
         pre_label = str(active_draft.get("version_label") or "v0.1").strip()
@@ -83,12 +70,11 @@ def build_freeze_execution_document(
             draft["status"] = "frozen"
     next_workspace = _finalize_execution_workspace(next_workspace)
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": active_draft["draft_id"],
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "freeze_execution": {
+    return _build_stage_result(
+        "freeze",
+        next_workspace,
+        draft_id=active_draft["draft_id"],
+        execution={
             "executor": {
                 "kind": "deterministic_domain_logic",
                 "model": None,
@@ -98,5 +84,5 @@ def build_freeze_execution_document(
             "revision_plan_id": active_revision_plan["revision_plan_id"],
             "critique_id": active_critique["critique_id"],
         },
-        "frozen_workspace": next_workspace,
-    }
+        workspace_key="frozen_workspace",
+    )

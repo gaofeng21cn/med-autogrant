@@ -12,15 +12,28 @@ from med_autogrant.domain_executor_client import (
 )
 from med_autogrant.domain_runtime.contracts import (
     build_direct_scholar_skill_prompt_lines,
-    validate_contract_schema,
+)
+from med_autogrant.executor_common import (
+    existing_ids as _existing_ids,
+    next_versioned_id as _next_versioned_id,
+    validate_schema_payload as _validate_schema_payload,
+    validate_workspace_or_raise as _validate_workspace_or_raise,
 )
 from med_autogrant.workspace import (
     materialize_workspace_surfaces,
 )
 from med_autogrant.workspace_reference_validation import _collect_known_ids
 from med_autogrant.workspace_types import WorkspaceStateError
-from med_autogrant.workspace_validation import validate_workspace_document
 from med_autogrant.schema_loader import SchemaStore
+
+STAGE_GATE_KEYS = (
+    "direction_frozen",
+    "scientific_question_frozen",
+    "argument_chain_frozen",
+    "fit_alignment_frozen",
+    "outline_frozen",
+    "presubmission_frozen",
+)
 
 def _build_direction_screening_prompt(*, input_path: str | Path, known_ids: list[str]) -> str:
     direction_schema = (SchemaStore().root / "direction-hypothesis.schema.json").resolve()
@@ -313,14 +326,49 @@ def _allocate_sequence_ids(prefix: str, count: int, existing_ids: list[str]) -> 
         index += 1
     return allocated
 
-def _next_versioned_id(prefix: str, existing_ids: list[str]) -> str:
-    pattern = re.compile(rf"^{re.escape(prefix)}-v(\d+)$")
-    max_index = 0
-    for value in existing_ids:
-        match = pattern.match(value)
-        if match:
-            max_index = max(max_index, int(match.group(1)))
-    return f"{prefix}-v{max_index + 1}"
+def _build_stage_gates(*frozen_keys: str) -> dict[str, bool]:
+    frozen = set(frozen_keys)
+    return {key: key in frozen for key in STAGE_GATE_KEYS}
+
+def _build_stage_workspace(
+    document: dict[str, Any],
+    *,
+    stage: str,
+    frozen_gates: tuple[str, ...],
+    updates: dict[str, Any] | None = None,
+    clear: tuple[str, ...] = (),
+    current_selection: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    from copy import deepcopy
+
+    next_workspace = deepcopy(document)
+    next_workspace["metadata"] = _fresh_metadata(document)
+    next_workspace["lifecycle_stage"] = stage
+    for key, value in (updates or {}).items():
+        next_workspace[key] = value
+    for key in clear:
+        next_workspace[key] = []
+    if current_selection is not None:
+        next_workspace["current_selection"] = current_selection
+    next_workspace["gates"] = _build_stage_gates(*frozen_gates)
+    return _finalize_execution_workspace(next_workspace)
+
+def _build_stage_result(
+    stage: str,
+    workspace: dict[str, Any],
+    *,
+    draft_id: str | None,
+    execution: dict[str, Any],
+    workspace_key: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "grant_run_id": workspace["grant_run_id"],
+        "workspace_id": workspace["workspace_id"],
+        "draft_id": draft_id,
+        "lifecycle_stage": workspace["lifecycle_stage"],
+        f"{stage}_execution": execution,
+        workspace_key or f"{stage}_workspace": workspace,
+    }
 
 def _bump_version_label(value: str) -> str:
     match = re.match(r"^v(\d+)\.(\d+)$", value.strip())
@@ -347,41 +395,11 @@ def _prune_invalid_preliminary_supports(document: dict[str, Any]) -> None:
             continue
         item["supports"] = [value for value in supports if isinstance(value, str) and value in known_ids]
 
-def _validate_workspace_or_raise(document: dict[str, Any]) -> None:
-    validation = validate_workspace_document(document)
-    if validation.ok:
-        return
-    first_issue = validation.errors[0]
-    raise WorkspaceStateError(
-        f"{first_issue.path}: {first_issue.message}",
-        errors=validation.errors,
-        grant_run_id=document.get("grant_run_id"),
-        workspace_id=document.get("workspace_id"),
-        lifecycle_stage=document.get("lifecycle_stage"),
-    )
-
 def _finalize_execution_workspace(workspace: dict[str, Any]) -> dict[str, Any]:
     _prune_invalid_preliminary_supports(workspace)
     materialized_workspace = materialize_workspace_surfaces(workspace)
     _validate_workspace_or_raise(materialized_workspace)
     return materialized_workspace
-
-def _validate_schema_payload(
-    payload: dict[str, Any],
-    *,
-    schema_file: str,
-    grant_run_id: str,
-    workspace_id: str,
-    lifecycle_stage: str,
-) -> None:
-    validate_contract_schema(
-        payload,
-        schema_file=schema_file,
-        context=schema_file,
-        grant_run_id=grant_run_id,
-        workspace_id=workspace_id,
-        lifecycle_stage=lifecycle_stage,
-    )
 
 def _require_mapping(payload: dict[str, Any], key: str, *, context: str) -> dict[str, Any]:
     value = payload.get(key)

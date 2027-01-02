@@ -10,8 +10,9 @@ from med_autogrant._opl_helpers.executor_client import run_agent_execution_reque
 
 from med_autogrant.authoring_executor_helpers import (
     _build_drafting_prompt,
+    _build_stage_result,
+    _build_stage_workspace,
     _bump_version_label,
-    _finalize_execution_workspace,
     _fresh_metadata,
     _require_known_string_list,
     _require_mapping,
@@ -96,39 +97,35 @@ def build_drafting_execution_document(
         lifecycle_stage="drafting",
     )
 
-    next_workspace = deepcopy(document)
-    next_workspace["metadata"] = _fresh_metadata(document)
-    next_workspace["lifecycle_stage"] = "drafting"
-    next_workspace["application_drafts"] = [draft]
-    next_workspace["mentor_critiques"] = []
-    next_workspace["revision_plans"] = []
-    next_workspace["current_selection"] = {
-        "selected_direction_id": selected_direction["direction_id"],
-        "selected_question_id": selected_question["question_id"],
-        "active_fit_mapping_id": active_fit_mapping["fit_mapping_id"],
-        "active_draft_id": draft["draft_id"],
-    }
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": True,
-        "argument_chain_frozen": True,
-        "fit_alignment_frozen": True,
-        "outline_frozen": True,
-        "presubmission_frozen": False,
-    }
-    next_workspace = _finalize_execution_workspace(next_workspace)
+    next_workspace = _build_stage_workspace(
+        document,
+        stage="drafting",
+        updates={"application_drafts": [draft]},
+        clear=("mentor_critiques", "revision_plans"),
+        current_selection={
+            "selected_direction_id": selected_direction["direction_id"],
+            "selected_question_id": selected_question["question_id"],
+            "active_fit_mapping_id": active_fit_mapping["fit_mapping_id"],
+            "active_draft_id": draft["draft_id"],
+        },
+        frozen_gates=(
+            "direction_frozen",
+            "scientific_question_frozen",
+            "argument_chain_frozen",
+            "fit_alignment_frozen",
+            "outline_frozen",
+        ),
+    )
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": draft["draft_id"],
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "drafting_execution": {
+    return _build_stage_result(
+        "drafting",
+        next_workspace,
+        draft_id=draft["draft_id"],
+        execution={
             "executor": executor_payload,
             "draft_id": draft["draft_id"],
             "version_label": draft["version_label"],
             "section_count": len(sections),
         },
-        "drafting_workspace": next_workspace,
-    }
+    )
 
