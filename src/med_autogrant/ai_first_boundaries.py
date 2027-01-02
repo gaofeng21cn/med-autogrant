@@ -5,7 +5,6 @@ from typing import Any
 from med_autogrant._opl_helpers.review_provenance import (
     DEFAULT_AI_REVIEWER_BACKED_OWNERS as AI_REVIEWER_BACKED_OWNERS,
     evaluate_independent_review_provenance,
-    validate_independent_review_evidence,
 )
 
 
@@ -23,19 +22,6 @@ def _find_by_id(items: object, id_field: str, value: str | None) -> dict[str, An
         if isinstance(item, dict) and item.get(id_field) == value:
             return item
     return None
-
-
-def _independent_review_evidence(
-    *,
-    metadata: dict[str, Any],
-    critique_id: str | None,
-) -> dict[str, Any] | None:
-    return validate_independent_review_evidence(
-        metadata.get("independent_review_evidence"),
-        expected_review_attempt_ref=(
-            f"mentor_critiques::{critique_id}" if critique_id is not None else None
-        ),
-    )
 
 
 def active_critique_ai_review_provenance(document: dict[str, Any]) -> dict[str, Any]:

@@ -284,36 +284,6 @@ def write_domain_memory_receipt_evidence(
     }
 
 
-def build_domain_memory_operator_projection_contract() -> dict[str, Any]:
-    return {
-        "surface_kind": DOMAIN_MEMORY_OPERATOR_RECEIPT_PROJECTION_KIND,
-        "projection_id": "mag.domain_memory.operator_receipt_projection.v2",
-        "maps_to_opl_contract": "opl_family_product_operator_projection.v1",
-        "source_refs": [
-            "contracts/durable_knowledge_catalog.json",
-            "src/med_autogrant/product_entry/domain_memory_runtime.py#build_domain_memory_writeback_proposal",
-            "src/med_autogrant/product_entry/domain_memory_runtime.py#build_domain_memory_writeback_decision",
-            "src/med_autogrant/product_entry/domain_memory_runtime.py#write_domain_memory_receipt_evidence",
-        ],
-        "receipt_content_policy": "receipt_refs_and_decision_metadata_only_no_memory_body",
-        "operator_fields": [
-            "proposal_id",
-            "decision",
-            "stage_id",
-            "receipt_ref",
-            "accepted_knowledge_id",
-            "rejected_memory_ref",
-        ],
-        "opl_consumption": {
-            "role": "operator_receipt_projection_consumer_only",
-            "can_hold_memory_content": False,
-            "can_issue_fundability_verdict": False,
-            "can_issue_authoring_quality_verdict": False,
-            "can_issue_export_verdict": False,
-        },
-    }
-
-
 def _coerce_decision_payload(payload: str | Path | Mapping[str, Any]) -> Mapping[str, Any]:
     if isinstance(payload, Mapping):
         return payload

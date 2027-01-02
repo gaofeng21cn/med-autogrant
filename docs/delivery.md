@@ -22,4 +22,4 @@ OPL StageRunController 物化 identity-bound `opl_stage_review_receipt`。任何
 
 `submission_ready_export_gate` 与外部 portal submission 是不同授权。人工 portal 操作使用 `completed_and_wait_owner` 和 owner-issued `human_gate_ref`；不能编码成普通 typed blocker，也不能从本地 package 推导 portal 已接受。
 
-机器 owner 为 [owner receipt contract](../contracts/runtime-program/current-program.json)、[package knowledge](../agent/knowledge/package_authority.md)、[export quality gate](../agent/quality_gates/export_and_package.md) 及 package/export 源码。Artifact body 留在 workspace/delivery root；OPL 只持有 locator、lifecycle transport 和 refs projection。
+机器 owner 为 [owner receipt contract](../contracts/runtime-program/current-program.json)、[gates and authority](../skills/med-autogrant/references/gates-and-authority.md) 及 package/export 源码。Artifact body 留在 workspace/delivery root；OPL 只持有 locator、lifecycle transport 和 refs projection。

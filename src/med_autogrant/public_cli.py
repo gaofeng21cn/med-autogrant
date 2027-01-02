@@ -57,6 +57,7 @@ INTERNAL_TO_PUBLIC_COMMAND: Final[dict[str, tuple[str, str]]] = {
     "build-final-package": ("package", "final-package"),
     "build-hosted-contract-bundle": ("package", "hosted-contract-bundle"),
     "build-submission-ready-package": ("package", "submission-ready"),
+    "export-docx": ("package", "export-docx"),
 }
 
 GENERATED_SURFACE_COMMAND_REFS: Final[dict[str, str]] = {

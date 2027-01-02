@@ -14,10 +14,6 @@ EXPECTED_SCHEMA_ALIASES = {
     "grant_quality_scorecard_surface": "grant-quality-scorecard.schema.json",
     "grant_quality_diff_surface": "grant-quality-diff.schema.json",
     "grant_quality_closure_dossier_surface": "grant-quality-closure-dossier.schema.json",
-    "grant_progress_projection": "grant-progress.schema.json",
-    "grant_cockpit_projection": "grant-cockpit.schema.json",
-    "grant_direct_entry_surface": "grant-direct-entry.schema.json",
-    "grant_user_loop_surface": "grant-user-loop.schema.json",
 }
 
 
