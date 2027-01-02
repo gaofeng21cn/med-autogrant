@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +9,9 @@ from med_autogrant._opl_helpers.executor_client import run_agent_execution_reque
 
 from med_autogrant.authoring_executor_helpers import (
     _build_outline_prompt,
-    _finalize_execution_workspace,
+    _build_stage_result,
+    _build_stage_workspace,
+    _existing_ids,
     _fresh_metadata,
     _next_versioned_id,
     _require_known_string_list,
@@ -64,11 +65,7 @@ def build_outline_execution_document(
     if not raw_outline:
         raise WorkspaceStateError("outline 需要输出非空提纲。")
 
-    existing_draft_ids = [
-        item.get("draft_id")
-        for item in document.get("application_drafts", [])
-        if isinstance(item, dict) and isinstance(item.get("draft_id"), str)
-    ]
+    existing_draft_ids = _existing_ids(document, "application_drafts", "draft_id")
     draft_id = state.active_draft["draft_id"] if isinstance(state.active_draft, dict) else _next_versioned_id("draft", existing_draft_ids)
     outline = []
     for raw_section in raw_outline:
@@ -103,41 +100,37 @@ def build_outline_execution_document(
         lifecycle_stage="outline",
     )
 
-    next_workspace = deepcopy(document)
-    next_workspace["metadata"] = _fresh_metadata(document)
-    next_workspace["lifecycle_stage"] = "outline"
-    next_workspace["application_drafts"] = [draft]
-    next_workspace["mentor_critiques"] = []
-    next_workspace["revision_plans"] = []
-    next_workspace["current_selection"] = {
-        "selected_direction_id": selected_direction["direction_id"],
-        "selected_question_id": selected_question["question_id"],
-        "active_fit_mapping_id": active_fit_mapping["fit_mapping_id"],
-        "active_draft_id": draft_id,
-    }
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": True,
-        "argument_chain_frozen": True,
-        "fit_alignment_frozen": True,
-        "outline_frozen": True,
-        "presubmission_frozen": False,
-    }
-    next_workspace = _finalize_execution_workspace(next_workspace)
+    next_workspace = _build_stage_workspace(
+        document,
+        stage="outline",
+        updates={"application_drafts": [draft]},
+        clear=("mentor_critiques", "revision_plans"),
+        current_selection={
+            "selected_direction_id": selected_direction["direction_id"],
+            "selected_question_id": selected_question["question_id"],
+            "active_fit_mapping_id": active_fit_mapping["fit_mapping_id"],
+            "active_draft_id": draft_id,
+        },
+        frozen_gates=(
+            "direction_frozen",
+            "scientific_question_frozen",
+            "argument_chain_frozen",
+            "fit_alignment_frozen",
+            "outline_frozen",
+        ),
+    )
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": draft_id,
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "outline_execution": {
+    return _build_stage_result(
+        "outline",
+        next_workspace,
+        draft_id=draft_id,
+        execution={
             "executor": executor_payload,
             "active_fit_mapping_id": active_fit_mapping["fit_mapping_id"],
             "draft_id": draft_id,
             "outline_count": len(outline),
         },
-        "outline_workspace": next_workspace,
-    }
+    )
 
 
 

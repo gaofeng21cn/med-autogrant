@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +9,9 @@ from med_autogrant._opl_helpers.executor_client import run_agent_execution_reque
 
 from med_autogrant.authoring_executor_helpers import (
     _build_fit_alignment_prompt,
-    _finalize_execution_workspace,
+    _build_stage_result,
+    _build_stage_workspace,
+    _existing_ids,
     _fresh_metadata,
     _next_versioned_id,
     _require_known_string_list,
@@ -56,11 +57,7 @@ def build_fit_alignment_execution_document(
         "applicant_fit_mapping",
         context="fit alignment payload",
     )
-    existing_fit_ids = [
-        item.get("fit_mapping_id")
-        for item in document.get("applicant_fit_mappings", [])
-        if isinstance(item, dict) and isinstance(item.get("fit_mapping_id"), str)
-    ]
+    existing_fit_ids = _existing_ids(document, "applicant_fit_mappings", "fit_mapping_id")
     fit_mapping_id = _next_versioned_id("fit", existing_fit_ids)
     fit_mapping = {
         "metadata": _fresh_metadata(document),
@@ -107,40 +104,34 @@ def build_fit_alignment_execution_document(
         lifecycle_stage="fit_alignment",
     )
 
-    next_workspace = deepcopy(document)
-    next_workspace["metadata"] = _fresh_metadata(document)
-    next_workspace["lifecycle_stage"] = "fit_alignment"
-    next_workspace["applicant_fit_mappings"] = [fit_mapping]
-    next_workspace["application_drafts"] = []
-    next_workspace["mentor_critiques"] = []
-    next_workspace["revision_plans"] = []
-    next_workspace["current_selection"] = {
-        "selected_direction_id": selected_direction["direction_id"],
-        "selected_question_id": selected_question["question_id"],
-        "active_fit_mapping_id": fit_mapping_id,
-    }
-    next_workspace["gates"] = {
-        "direction_frozen": True,
-        "scientific_question_frozen": True,
-        "argument_chain_frozen": True,
-        "fit_alignment_frozen": True,
-        "outline_frozen": False,
-        "presubmission_frozen": False,
-    }
-    next_workspace = _finalize_execution_workspace(next_workspace)
+    next_workspace = _build_stage_workspace(
+        document,
+        stage="fit_alignment",
+        updates={"applicant_fit_mappings": [fit_mapping]},
+        clear=("application_drafts", "mentor_critiques", "revision_plans"),
+        current_selection={
+            "selected_direction_id": selected_direction["direction_id"],
+            "selected_question_id": selected_question["question_id"],
+            "active_fit_mapping_id": fit_mapping_id,
+        },
+        frozen_gates=(
+            "direction_frozen",
+            "scientific_question_frozen",
+            "argument_chain_frozen",
+            "fit_alignment_frozen",
+        ),
+    )
 
-    return {
-        "grant_run_id": next_workspace["grant_run_id"],
-        "workspace_id": next_workspace["workspace_id"],
-        "draft_id": None,
-        "lifecycle_stage": next_workspace["lifecycle_stage"],
-        "fit_alignment_execution": {
+    return _build_stage_result(
+        "fit_alignment",
+        next_workspace,
+        draft_id=None,
+        execution={
             "executor": executor_payload,
             "selected_question_id": selected_question["question_id"],
             "active_fit_mapping_id": fit_mapping_id,
         },
-        "fit_alignment_workspace": next_workspace,
-    }
+    )
 
 
 
